@@ -1,0 +1,17 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+/data/
+/runs/
+/results/explorer/
+/scratch/
+.env
+.explorer.env
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
