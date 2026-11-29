@@ -13,6 +13,12 @@ Rules (from BFCL's ``ast_checker``):
 
 Where BFCL stops at the first error, this checker also returns *what* went wrong (the
 ``Failure``), which is what the triage view and the playground group by.
+
+``variables=True`` reproduces one more BFCL rule, used only on BFCL suites so our numbers are
+comparable with the official scorer: when an answer's acceptable values have a different type
+than the schema (BFCL's way of writing a variable such as ``"data['sales']"`` for an array), a
+value of the answer's type is accepted and compared exactly. APIGen data is scored with strict
+schema types instead, and answers that contradict their schema are dropped at build time.
 """
 
 from __future__ import annotations
@@ -60,6 +66,27 @@ def _type_ok(value: Any, typ: str | None, items: JSON | None = None) -> bool:
     if typ in ("object", "dict"):
         return type(value) is dict
     return True
+
+
+_PY_TYPES: dict[str, type] = {
+    "string": str,
+    "any": str,
+    "integer": int,
+    "number": float,
+    "float": float,
+    "boolean": bool,
+    "array": list,
+    "tuple": list,
+    "object": dict,
+    "dict": dict,
+}
+
+
+def _answer_type(acceptable: list[Any]) -> type | None:
+    for a in acceptable:
+        if not (isinstance(a, str) and a == OMIT):
+            return type(a)
+    return None
 
 
 def _eq(a: Any, b: Any) -> bool:
@@ -117,6 +144,7 @@ def check_call(
     exp_args: dict[str, list[Any]],
     tools: dict[str, ToolSpec],
     overrides: dict[str, str],
+    variables: bool = False,
 ) -> Failure | None:
     if call.name != exp_name:
         kind = (
@@ -145,7 +173,20 @@ def check_call(
                 detail="not in schema" if arg not in props else "not set in the answer",
             )
         typ, items = _resolve_type(spec, arg, overrides)
-        if not _type_ok(value, typ, items):
+        if typ in ("number", "float") and type(value) is int:
+            value = float(value)
+        is_variable = False
+        if variables:
+            if typ == "any":
+                typ = "string"  # BFCL maps "any" to str and relies on the variable rule
+            ans_type = _answer_type(exp_args[arg])
+            is_variable = ans_type is not None and ans_type is not _PY_TYPES.get(str(typ))
+            type_ok = _type_ok(value, typ, items) or (
+                ans_type is not None and type(value) is ans_type
+            )
+        else:
+            type_ok = _type_ok(value, typ, items)
+        if not type_ok:
             return Failure(
                 kind=FailureKind.wrong_arg_type,
                 function=exp_name,
@@ -154,9 +195,13 @@ def check_call(
                 got=type(value).__name__,
             )
         acceptable = [a for a in exp_args[arg] if not (isinstance(a, str) and a == OMIT)]
-        if typ in ("number", "float") and type(value) is int:
-            value = float(value)
-        if not _value_in(value, acceptable):
+        if is_variable:
+            ok = any(value == a for a in acceptable)  # BFCL: plain membership, no normalization
+        else:
+            ok = _value_in(value, acceptable)
+            if not ok and variables and value == [] and OMIT in exp_args[arg]:
+                ok = True  # BFCL's list checker turns "" into [] while standardizing
+        if not ok:
             return Failure(
                 kind=FailureKind.wrong_arg_value,
                 function=exp_name,
@@ -181,6 +226,7 @@ def score_calls(
     reference: JSON,
     tools: list[ToolSpec] | None,
     overrides: dict[str, str] | None = None,
+    variables: bool = False,
 ) -> ScoreResult:
     expected: list[JSON] = reference.get("calls", [])
     tool_map = {t.name: t for t in tools or []}
@@ -212,7 +258,7 @@ def score_calls(
         best: Failure | None = None
         hit = None
         for ci in unmatched:
-            f = check_call(calls[ci], exp_name, exp_args, tool_map, overrides)
+            f = check_call(calls[ci], exp_name, exp_args, tool_map, overrides, variables)
             if f is None:
                 hit = ci
                 break

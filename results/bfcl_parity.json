@@ -1,0 +1,92 @@
+{
+  "bfcl_eval_version": "2026.3.23",
+  "n": 21678,
+  "agreement": 1.0,
+  "by_source": {
+    "synthetic:change_type": {
+      "n": 2325,
+      "agree": 2325,
+      "bfcl_valid": 63,
+      "ours_valid": 63,
+      "agreement": 1.0
+    },
+    "synthetic:change_value": {
+      "n": 2325,
+      "agree": 2325,
+      "bfcl_valid": 41,
+      "ours_valid": 41,
+      "agreement": 1.0
+    },
+    "synthetic:drop_arg": {
+      "n": 2325,
+      "agree": 2325,
+      "bfcl_valid": 460,
+      "ours_valid": 460,
+      "agreement": 1.0
+    },
+    "synthetic:drop_call": {
+      "n": 440,
+      "agree": 440,
+      "bfcl_valid": 0,
+      "ours_valid": 0,
+      "agreement": 1.0
+    },
+    "synthetic:duplicate_call": {
+      "n": 2351,
+      "agree": 2351,
+      "bfcl_valid": 0,
+      "ours_valid": 0,
+      "agreement": 1.0
+    },
+    "synthetic:extra_arg": {
+      "n": 2325,
+      "agree": 2325,
+      "bfcl_valid": 0,
+      "ours_valid": 0,
+      "agreement": 1.0
+    },
+    "synthetic:float_as_int": {
+      "n": 128,
+      "agree": 128,
+      "bfcl_valid": 127,
+      "ours_valid": 127,
+      "agreement": 1.0
+    },
+    "synthetic:reference_full": {
+      "n": 2351,
+      "agree": 2351,
+      "bfcl_valid": 2343,
+      "ours_valid": 2343,
+      "agreement": 1.0
+    },
+    "synthetic:reference_min": {
+      "n": 2351,
+      "agree": 2351,
+      "bfcl_valid": 2346,
+      "ours_valid": 2346,
+      "agreement": 1.0
+    },
+    "synthetic:rename_function": {
+      "n": 2351,
+      "agree": 2351,
+      "bfcl_valid": 0,
+      "ours_valid": 0,
+      "agreement": 1.0
+    },
+    "synthetic:reversed_order": {
+      "n": 440,
+      "agree": 440,
+      "bfcl_valid": 439,
+      "ours_valid": 439,
+      "agreement": 1.0
+    },
+    "synthetic:string_format": {
+      "n": 1966,
+      "agree": 1966,
+      "bfcl_valid": 1959,
+      "ours_valid": 1959,
+      "agreement": 1.0
+    }
+  },
+  "disagreements": []
+}

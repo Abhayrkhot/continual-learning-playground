@@ -56,10 +56,13 @@ def load_category(raw_dir: Path, category: str) -> list[Sample]:
         if category in IRRELEVANCE_CATEGORIES:
             reference: JSON = {"calls": [], "order_sensitive": False}
         else:
-            reference = {
-                "calls": answers[_index_key(q["id"])]["ground_truth"],
-                "order_sensitive": False,
-            }
+            calls = answers[_index_key(q["id"])]["ground_truth"]
+            if category.endswith("simple") and len(q["function"]) == 1 and len(calls) == 1:
+                # BFCL's simple checker matches the documented function name, not the answer's
+                # key; a few answers use a different spelling (simple_363).
+                doc_name = q["function"][0]["name"]
+                calls = [{doc_name: next(iter(calls[0].values()))}]
+            reference = {"calls": calls, "order_sensitive": False}
         out.append(
             Sample(
                 id=f"bfcl-{q['id']}",
@@ -70,6 +73,7 @@ def load_category(raw_dir: Path, category: str) -> list[Sample]:
                 reference=reference,
                 meta={
                     "category": category,
+                    "checker": "bfcl",
                     "n_calls": len(reference["calls"]),
                     "type_overrides": overrides,
                     "raw_functions": q["function"],

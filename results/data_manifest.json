@@ -22,11 +22,11 @@
   "files": {
     "suites/bfcl_ast.jsonl": {
       "n": 2351,
-      "sha256": "37c3f4727253f09ae1fc88afd110ac7891a1626bf3a41c79451de58ebb59516b"
+      "sha256": "53424aac7a6cbee3ee9b7c2934d92978766bb2466e1de328ccc64bc4cf5b218b"
     },
     "suites/bfcl_irrelevance.jsonl": {
       "n": 240,
-      "sha256": "d1e6d93d94a7fc66566700dc0a508e214dd8310cde1a35bd1df4ab0644da5387"
+      "sha256": "9e618ee95ddfd02aac102a0d232f3b123a98b7620a6af28ce8a9dadff24c058f"
     },
     "suites/fc_unseen.jsonl": {
       "n": 2000,
@@ -57,26 +57,14 @@
   "self_check": {
     "bfcl_ast": {
       "missing_required_arg": 4,
-      "unexpected_arg": 2,
-      "wrong_arg_type": 8,
-      "wrong_arg_value": 1
+      "unexpected_arg": 1
     },
     "bfcl_ast_rejected_ids": [
-      "bfcl-simple_363",
-      "bfcl-parallel_multiple_21",
-      "bfcl-parallel_multiple_94",
       "bfcl-live_simple_106-63-0",
       "bfcl-live_simple_112-68-0",
       "bfcl-live_multiple_507-149-4",
-      "bfcl-live_multiple_552-153-1",
-      "bfcl-live_multiple_595-158-1",
-      "bfcl-live_multiple_596-158-2",
-      "bfcl-live_multiple_731-167-2",
-      "bfcl-live_multiple_733-167-4",
-      "bfcl-live_multiple_735-167-6",
       "bfcl-live_multiple_862-181-3",
-      "bfcl-live_multiple_964-207-0",
-      "bfcl-live_multiple_1038-265-0"
+      "bfcl-live_multiple_964-207-0"
     ]
   },
   "tool_split": {

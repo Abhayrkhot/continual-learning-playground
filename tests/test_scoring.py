@@ -235,3 +235,17 @@ def test_math_no_answer() -> None:
     res = score_math("I am not sure.", "3")
     assert res.failure is not None and res.failure.kind == FailureKind.no_answer
     assert extract_answer("x \\boxed{a{b}c} y") == "a{b}c"
+
+
+def test_stats() -> None:
+    from clpg.analysis.stats import mcnemar_exact, paired_bootstrap, wilson
+
+    lo, hi = wilson(81, 100)
+    assert 0.72 < lo < 0.81 < hi < 0.88
+    a = [False] * 50 + [True] * 50
+    b = [True] * 80 + [False] * 20
+    mean, lo, hi = paired_bootstrap(a, b, iters=2000)
+    assert mean == pytest.approx(0.3)
+    assert lo <= mean <= hi
+    assert mcnemar_exact(a, a) == 1.0
+    assert mcnemar_exact([False] * 20, [True] * 20) < 1e-5

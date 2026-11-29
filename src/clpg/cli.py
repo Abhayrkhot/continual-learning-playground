@@ -9,6 +9,8 @@ import typer
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 data_app = typer.Typer(no_args_is_help=True, help="Dataset builders")
 app.add_typer(data_app, name="data")
+eval_app = typer.Typer(no_args_is_help=True, help="Evaluation")
+app.add_typer(eval_app, name="eval")
 
 
 @app.command()
@@ -35,6 +37,37 @@ def data_build(
     typer.echo(json.dumps({k: v for k, v in manifest.items() if k != "files"}, indent=2))
     for rel, info in manifest["files"].items():
         typer.echo(f"{info['n']:>7}  {rel}")
+
+
+@eval_app.command("offline")
+def eval_offline(
+    model: Annotated[str, typer.Option(help="Model name from clpg.models")],
+    run_id: Annotated[str, typer.Option(help="Output directory name")],
+    suites: Annotated[list[str], typer.Option(help="val, heldout, or data-relative files")] = [  # noqa: B006
+        "val"
+    ],
+    data_dir: Annotated[Path, typer.Option()] = Path("data"),
+    out: Annotated[Path, typer.Option()] = Path("results/runs"),
+    adapter: Annotated[str | None, typer.Option(help="LoRA adapter directory")] = None,
+    limit: Annotated[int | None, typer.Option(help="First N samples per file")] = None,
+    seed: int = 0,
+) -> None:
+    """Generate with vLLM (greedy) and score every sample."""
+    from clpg.inference.offline import run_offline
+
+    summary = run_offline(
+        model, data_dir, suites, out, run_id, adapter=adapter, limit=limit, seed=seed
+    )
+    for name, block in summary["suites"].items():
+        typer.echo(f"{name:20s} n={block['n']:5d} acc={block['accuracy']:.4f}")
+    if "primary" in summary:
+        typer.echo(
+            f"{'PRIMARY':20s} n={summary['primary']['n']:5d} acc={summary['primary']['accuracy']:.4f}"
+        )
+    r = summary["run"]
+    typer.echo(
+        f"generate {r['generate_seconds']:.1f}s  score {r['score_seconds']:.1f}s  {r['gpu']}"
+    )
 
 
 if __name__ == "__main__":

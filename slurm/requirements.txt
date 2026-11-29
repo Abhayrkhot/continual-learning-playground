@@ -1,0 +1,9 @@
+# Layered on top of the vLLM v0.34.0 image (torch, transformers, vllm come from the image and are
+# pinned by a constraints file built from its `pip freeze`).
+trl==1.19.0
+peft==0.22.0
+math-verify==0.9.0
+pydantic-settings>=2.6
+typer>=0.12
+orjson>=3.10
+pyarrow>=16

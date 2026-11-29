@@ -24,6 +24,7 @@ def score_sample(sample: Sample, completion: str, finish_reason: str | None = No
                 sample.reference,
                 sample.tools,
                 sample.meta.get("type_overrides"),
+                variables=sample.meta.get("checker") == "bfcl",
             )
         else:
             result = score_math(completion, str(sample.reference["answer"]))

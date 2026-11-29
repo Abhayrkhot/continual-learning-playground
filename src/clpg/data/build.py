@@ -66,6 +66,7 @@ def self_check(sample: Sample) -> str | None:
         sample.reference,
         sample.tools,
         sample.meta.get("type_overrides"),
+        variables=sample.meta.get("checker") == "bfcl",
     )
     return None if res.correct else (res.failure.kind.value if res.failure else "unknown")
 
