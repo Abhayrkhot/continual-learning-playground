@@ -1,0 +1,32 @@
+# Pre-registered decisions
+
+Written before any baseline or training run. Changes after that point are appended with the
+date and the reason, never edited in place.
+
+## 2026-11-29: model selection and primary metric
+
+**Primary metric.** Tool-calling accuracy on held-out samples, micro-averaged over
+`fc_unseen` (2,000 APIGen samples whose tools never appear in training) and `bfcl_ast`
+(BFCL v3 Python AST, 2,351 samples): 4,351 samples. Greedy decoding, the prompt from
+`clpg.prompts.render`, scored by `clpg.scoring` (BFCL rules, BFCL variable semantics on BFCL
+samples; 100% agreement with bfcl-eval 2026.3.23 on 21,678 synthetic outputs).
+
+**Secondary metrics.** Each suite separately; BFCL irrelevance (240); GSM8K test (1,319) as
+the forgetting check; BFCL category-averaged accuracy (leaderboard style) for reference.
+
+**Model selection (validation only).** Candidates: Qwen2.5-0.5B-Instruct, Qwen2.5-1.5B-Instruct,
+Qwen3-0.6B and Qwen3-1.7B (non-thinking). Each is evaluated on `fc_val` (500) and `gsm8k_val`
+(500), never on held-out suites. The base model is the candidate with the highest `fc_val`
+accuracy among those that
+
+1. score below 70% on `fc_val` (at least 30 points of headroom for RL to show up), and
+2. emit the native tagged tool-call format on at least 80% of `fc_val` (so training is about
+   choosing the right call, not learning the output format).
+
+Ties within 1 point go to the older release (less chance of BFCL contamination), then the
+smaller model (cheaper rollouts). If no candidate qualifies, the rule is revisited here, in
+writing, before looking at any held-out number.
+
+**Training protocol.** Checkpoints are selected on `fc_val` only. The reported number for a
+recipe is the mean over 3 seeds with a paired bootstrap CI against the base model; each final
+checkpoint is evaluated on the held-out suites once.
