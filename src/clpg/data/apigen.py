@@ -9,6 +9,8 @@ Split by tool so evaluation measures generalization to APIs never seen in traini
   function they *call* must be a held-out tool of that split.
 * Training samples may not *list* any held-out tool at all, not even as a distractor.
 * Rows that mix are dropped. Queries that appear in an eval split are removed from training.
+* Eval splits are sampled round-robin across called-tool sets (one sample per tool set per
+  round), so popular APIs do not dominate the metric.
 """
 
 from __future__ import annotations
@@ -144,15 +146,25 @@ def split_rows(
             res.dropped["mixes_held_out_tools"] += 1
 
     def take(samples: list[Sample], n: int, suite: str) -> list[Sample]:
+        """Round-robin over the set of called tools, so each API carries about equal weight
+        instead of the few popular ones dominating (stratified by tool set)."""
         seen: set[str] = set()
-        uniq = []
+        groups: dict[tuple[str, ...], list[Sample]] = {}
         for s in sorted(samples, key=lambda s: stable_key(s.id)):
             q = norm_query(s.messages[0].content or "")
             if q in seen:
                 continue
             seen.add(q)
-            uniq.append(s.model_copy(update={"suite": suite}))
-        return uniq[:n]
+            groups.setdefault(tuple(sorted(_called(s))), []).append(s)
+        order = sorted(groups, key=lambda k: stable_key("|".join(k)))
+        out: list[Sample] = []
+        depth = 0
+        while len(out) < n and any(len(groups[k]) > depth for k in order):
+            for k in order:
+                if depth < len(groups[k]) and len(out) < n:
+                    out.append(groups[k][depth].model_copy(update={"suite": suite}))
+            depth += 1
+        return out
 
     res.test = take(pool["test"], n_test, "fc_unseen")
     res.val = take(pool["val"], n_val, "fc_val")

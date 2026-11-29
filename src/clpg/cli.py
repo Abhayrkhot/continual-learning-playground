@@ -13,6 +13,8 @@ eval_app = typer.Typer(no_args_is_help=True, help="Evaluation")
 app.add_typer(eval_app, name="eval")
 svc_app = typer.Typer(no_args_is_help=True, help="Evaluation service")
 app.add_typer(svc_app, name="service")
+train_app = typer.Typer(no_args_is_help=True, help="GRPO post-training")
+app.add_typer(train_app, name="train")
 
 
 @app.command()
@@ -70,6 +72,61 @@ def eval_offline(
     typer.echo(
         f"generate {r['generate_seconds']:.1f}s  score {r['score_seconds']:.1f}s  {r['gpu']}"
     )
+
+
+@eval_app.command("checkpoints")
+def eval_checkpoints(
+    model: Annotated[str, typer.Option()],
+    run_dir: Annotated[Path, typer.Option(help="Training output directory")],
+    data_dir: Annotated[Path, typer.Option()] = Path("data"),
+    select_suite: str = "fc_val",
+) -> None:
+    """Score every checkpoint on the validation suites and select the best."""
+    from clpg.inference.offline import sweep_checkpoints
+
+    sel = sweep_checkpoints(model, run_dir, data_dir, select_suite)
+    for c in sel["curve"]:
+        typer.echo(json.dumps(c))
+    typer.echo(f"best: {json.dumps(sel['best'])}")
+
+
+@train_app.command("passrate")
+def train_passrate(
+    model: Annotated[str, typer.Option()],
+    out: Annotated[Path, typer.Option()],
+    n: Annotated[int, typer.Option(help="Prompts to sample")] = 20000,
+    k: int = 8,
+    train_file: str = "train/fc_train.jsonl",
+    data_dir: Annotated[Path, typer.Option()] = Path("data"),
+    seed: int = 0,
+) -> None:
+    """Pass rate of the base model on candidate training prompts (k samples, T=1)."""
+    from clpg.training.passrate import passrate
+
+    typer.echo(json.dumps(passrate(model, data_dir, train_file, out, n, k, seed=seed), indent=2))
+
+
+@train_app.command("grpo")
+def train_grpo(
+    config: Annotated[Path, typer.Option(help="TOML config")],
+    out: Annotated[Path, typer.Option(help="Output directory")],
+    data_dir: Annotated[Path, typer.Option()] = Path("data"),
+    seed: int | None = None,
+    max_steps: int | None = None,
+    passrate_file: str | None = None,
+    init_adapter: str | None = None,
+) -> None:
+    """Run GRPO + LoRA."""
+    from clpg.training.grpo import TrainConfig, train
+
+    cfg = TrainConfig.from_toml(
+        config,
+        seed=seed,
+        max_steps=max_steps,
+        passrate_file=passrate_file,
+        init_adapter=init_adapter,
+    )
+    typer.echo(f"final adapter: {train(cfg, data_dir, out)}")
 
 
 @svc_app.command("api")

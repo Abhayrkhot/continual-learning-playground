@@ -14,4 +14,5 @@ cd "$SLURM_SUBMIT_DIR"
 source slurm/env.sh
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
 echo "git $CLPG_GIT_SHA  job $SLURM_JOB_ID  node $(hostname -s)"
+in_image bash scripts/ensure_data.sh
 in_image "$@"

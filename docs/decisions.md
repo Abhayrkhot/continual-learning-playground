@@ -30,3 +30,18 @@ writing, before looking at any held-out number.
 **Training protocol.** Checkpoints are selected on `fc_val` only. The reported number for a
 recipe is the mean over 3 seeds with a paired bootstrap CI against the base model; each final
 checkpoint is evaluated on the held-out suites once.
+
+## 2026-11-29 amendment: eval splits stratified by tool set
+
+**What changed.** `fc_unseen` and `fc_val` are now sampled round-robin over called-tool sets
+instead of uniformly over rows. Selection rule and primary metric are unchanged.
+
+**Why.** The first validation baselines (job 12226822, git 0705dbe) showed the uniform
+sample was dominated by popular APIs: in `fc_val` one tool (`calculate_investment_return`) was
+18% of all expected calls and the top 8 tools were 50% (32% in `fc_unseen`). That tool's schema
+does not say whether a rate is a percent or a decimal, so its "errors" were mostly a convention
+the prompt cannot reveal. After stratification the top 8 tools are 22% of `fc_val` calls and
+14% of `fc_unseen` calls (75 and 198 distinct tools).
+
+**When.** Before any held-out suite was evaluated by any model, and before any training run.
+Model selection is redone on the new `fc_val`.
