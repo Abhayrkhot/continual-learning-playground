@@ -16,10 +16,12 @@ apptainer exec --bind "/scratch/$USER" "$CLPG_SIF" bash -c '
   set -e
   [ -d "$CLPG_VENV" ] || python3 -m venv --system-site-packages "$CLPG_VENV"
   source "$CLPG_VENV/bin/activate"
-  pip freeze | grep -v " @ " | grep -viE "^(trl|peft|math-verify)==" > /tmp/clpg-base.txt
+  pip freeze | grep -v " @ " > /tmp/clpg-base.txt
   pip install -q -c /tmp/clpg-base.txt -r slurm/requirements.txt
+  pip install -q --no-deps -r slurm/requirements-nodeps.txt
   pip freeze > "$CLPG_ROOT/logs/pip-freeze.txt"
-  python3 -c "import torch, transformers, vllm, trl, peft; print(\"torch\", torch.__version__, \"transformers\", transformers.__version__, \"vllm\", vllm.__version__, \"trl\", trl.__version__, \"peft\", peft.__version__)"
+  pip check > "$CLPG_ROOT/logs/pip-check.txt" 2>&1 || true
+  python3 -c "import torch, transformers, vllm, trl, peft, datasets, math_verify; from trl import GRPOTrainer, GRPOConfig; print(\"torch\", torch.__version__, \"transformers\", transformers.__version__, \"vllm\", vllm.__version__, \"trl\", trl.__version__, \"peft\", peft.__version__, \"datasets\", datasets.__version__)"
 '
 mkdir -p "$CLPG_ROOT/data"
 bash scripts/fetch_raw.sh "$CLPG_ROOT/data/raw"

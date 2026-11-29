@@ -1,0 +1,7 @@
+# Installed with --no-deps: their declared torch / nccl pins disagree with the image's patched
+# builds (torch 2.14.0 metadata wants nvidia-nccl-cu13 2.30.7, the image ships 2.31.2), and pip
+# would otherwise downgrade CUDA libraries inside the venv. Imports are verified after install.
+trl==1.19.0
+peft==0.22.0
+math-verify==0.9.0
+datasets==5.2.0
