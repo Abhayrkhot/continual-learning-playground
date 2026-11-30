@@ -60,3 +60,15 @@ Validation baselines on the stratified split (job 12227012, git c050725, H200, g
 Only Qwen3-0.6B is below 70% on `fc_val`, and it emits the native format on 92.4% of samples,
 so by the rule above it is the base model. No tie-break was needed. Held-out suites are
 evaluated for this model only from here on.
+
+## 2026-11-30: continual round 2 protocol (before any round-1 result)
+
+- **Start point.** The round-1 adapter of seed 0, as selected on `fc_val`.
+- **Arms.** `r2-math` trains on GSM8K only; `r2-math-replay` mixes 80% GSM8K with 20%
+  round-1 tool-calling prompts (same pass-rate filter). Both 200 steps, same optimizer
+  settings as round 1, checkpoints selected on `gsm8k_val` (the round's own task).
+- **Report.** A forgetting matrix: every held-out suite for base, round 1, and each round-2 arm,
+  with paired 95% CIs against round 1 on the tool-calling suites (forgetting) and against base
+  on GSM8K (learning).
+- **Promotion gate** (what the playground would enforce before shipping a new version): no
+  suite may drop below its round-1 accuracy by more than its paired CI half-width.

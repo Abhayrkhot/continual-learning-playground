@@ -8,6 +8,7 @@ set -euo pipefail
 config=$1; seed=$2; shift 2
 name=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['name'])" "$config")
 model=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['model'])" "$config")
+select=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb')).get('select_suite','fc_val'))" "$config")
 run=$name-s$seed${RUN_SUFFIX:-}
 dir=$CLPG_ROOT/train/$run
 export_dir=$CLPG_RESULTS/train/$run
@@ -23,7 +24,7 @@ cp "$dir"/{config.json,data.json,metrics.jsonl} "$export_dir/"
 gzip -c "$dir/rollouts.jsonl" > "$export_dir/rollouts.jsonl.gz"
 [ "${SKIP_EVAL:-0}" = 1 ] && exit 0
 [ -f "$dir/selection.json" ] || python3 -m clpg.cli eval checkpoints --model "$model" \
-  --run-dir "$dir" --data-dir "$CLPG_ROOT/data"
+  --run-dir "$dir" --data-dir "$CLPG_ROOT/data" --select-suite "$select"
 cp "$dir/selection.json" "$export_dir/"
 best=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['best']['adapter'])" "$dir/selection.json")
 python3 -m clpg.cli eval offline --model "$model" --suites heldout --adapter "$best" \

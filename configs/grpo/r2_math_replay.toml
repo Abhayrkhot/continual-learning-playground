@@ -21,4 +21,5 @@ temperature = 1.0
 max_completion_length = 1024
 reward = "binary"
 save_steps = 25
+select_suite = "gsm8k_val"
 vllm_gpu_memory_utilization = 0.35

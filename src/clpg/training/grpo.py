@@ -83,6 +83,7 @@ class TrainConfig:
     save_steps: int = 25
     logging_steps: int = 1
     vllm_gpu_memory_utilization: float = 0.35
+    select_suite: str = "fc_val"  # validation suite that picks the checkpoint
     rollout_log_fraction: float = 0.05  # share of rollouts whose completion text is kept
 
     @classmethod
