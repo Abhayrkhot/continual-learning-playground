@@ -1,6 +1,8 @@
 """Postgres schema (SQLAlchemy Core). Postgres is both the store and the job queue.
 
-* ``samples``: every dataset sample, keyed by sample id, with the full `Sample` as JSONB.
+* ``samples``: every dataset sample, keyed by sample id, with the full `Sample` as ``json``.
+  Not ``jsonb``: jsonb sorts object keys, which reorders tool schemas and therefore changes the
+  rendered prompt (found by the service-vs-offline parity check; migration 0002).
 * ``runs``: one evaluation, import or training run. Queued eval runs are claimed by workers with
   ``FOR UPDATE SKIP LOCKED`` and held under a lease that the worker keeps extending; a run whose
   lease lapsed (worker died) is claimable again.
@@ -28,7 +30,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import JSON, JSONB, UUID
 
 metadata = MetaData()
 
@@ -39,7 +41,7 @@ samples = Table(
     Column("suite", Text, nullable=False),
     Column("task", Text, nullable=False),
     Column("category", Text),
-    Column("payload", JSONB, nullable=False),
+    Column("payload", JSON, nullable=False),  # key order matters: it is the prompt
     Column("created_at", DateTime(timezone=True), server_default=func.now(), nullable=False),
     Index("ix_samples_suite", "suite"),
 )
@@ -99,8 +101,8 @@ traces = Table(
     metadata,
     Column("run_id", UUID(as_uuid=True), ForeignKey("runs.id", ondelete="CASCADE"), nullable=False),
     Column("sample_id", Text, nullable=False),
-    Column("messages", JSONB, nullable=False),
-    Column("tools", JSONB),
+    Column("messages", JSON, nullable=False),
+    Column("tools", JSON),
     Column("meta", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
     Column("content_hash", Text, nullable=False),
     PrimaryKeyConstraint("run_id", "sample_id"),

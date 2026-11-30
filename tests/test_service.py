@@ -401,3 +401,44 @@ async def test_sample_limit_is_mixed_and_stable(
         ids.append({x["sample_id"] for x in rows})
         assert {x["suite"] for x in rows} == {"fc_unseen", "gsm8k_test"}
     assert ids[0] == ids[1] and len(ids[0]) == 30
+
+
+async def test_migrations_match_models(engine: AsyncEngine) -> None:
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from clpg.service.tables import metadata
+
+    async with engine.connect() as conn:
+        diff = await conn.run_sync(
+            lambda c: compare_metadata(
+                MigrationContext.configure(c, opts={"compare_type": True}), metadata
+            )
+        )
+    assert diff == []
+
+
+async def test_sample_payload_keeps_key_order(client: httpx.AsyncClient, db: AsyncEngine) -> None:
+    """jsonb would sort these keys ({"a", "limit", "query"}) and change the rendered prompt."""
+    from clpg.schemas.core import Message, Sample, Task, ToolSpec
+    from clpg.service.worker import Worker
+
+    props = {"query": {"type": "string"}, "a": {"type": "integer"}, "limit": {"type": "integer"}}
+    s = Sample(
+        id="order-1",
+        suite="fc_unseen",
+        task=Task.toolcall,
+        messages=[Message(role="user", content="q")],
+        tools=[
+            ToolSpec(
+                name="f", parameters={"type": "object", "properties": props, "required": ["query"]}
+            )
+        ],
+        reference={"calls": [], "order_sensitive": False},
+    )
+    await client.post("/api/samples", files={"file": ("s.jsonl", s.model_dump_json().encode())})
+    loaded = await Worker(db, settings())._pending(  # type: ignore[arg-type]
+        __import__("uuid").uuid4(), {}, ["fc_unseen"]
+    )
+    assert list(loaded[0].tools[0].parameters["properties"]) == ["query", "a", "limit"]  # type: ignore[index]
+    assert loaded[0].model_dump_json() == s.model_dump_json()

@@ -18,7 +18,7 @@ from starlette.types import Scope
 from clpg import __version__
 from clpg.config import Settings, get_settings
 from clpg.service.api import compare, data, runs
-from clpg.service.db import create_schema, make_engine
+from clpg.service.db import make_engine, migrate
 
 
 class SPAStaticFiles(StaticFiles):
@@ -48,7 +48,7 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         own = engine is None
         app.state.engine = engine or make_engine(settings.database_url)
-        await create_schema(app.state.engine)
+        await migrate(app.state.engine)
         yield
         if own:
             await app.state.engine.dispose()

@@ -161,7 +161,7 @@ def service_worker(
     import signal
 
     from clpg.config import get_settings
-    from clpg.service.db import create_schema, make_engine
+    from clpg.service.db import make_engine, migrate
     from clpg.service.worker import Worker
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -173,7 +173,7 @@ def service_worker(
     async def main() -> None:
         settings = get_settings()
         engine = make_engine(settings.database_url)
-        await create_schema(engine)
+        await migrate(engine)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):

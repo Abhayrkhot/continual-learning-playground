@@ -58,7 +58,7 @@ def fixture_samples() -> list[Sample]:
 async def engine() -> AsyncIterator[AsyncEngine]:
     if not DB_URL:
         pytest.skip("CLPG_TEST_DATABASE_URL not set")
-    from clpg.service.db import create_schema, drop_schema, make_engine
+    from clpg.service.db import drop_schema, make_engine, migrate
 
     eng = make_engine(DB_URL)
     try:
@@ -67,7 +67,7 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     except Exception as e:  # pragma: no cover
         pytest.skip(f"postgres not reachable: {e}")
     await drop_schema(eng)
-    await create_schema(eng)
+    await migrate(eng)  # the tests run on the migrated schema, not create_all
     yield eng
     await eng.dispose()
 

@@ -52,3 +52,14 @@ Slurm jobs; git ids are the commit each job ran (`GIT_SHA` next to the code on s
   Two open problems: concurrency 512 was 2.3x slower than 128, and the service's generations
   agreed with the offline evaluator's on 92.4% of outcomes (accuracy 63.8% vs 65.3%). Bench v2
   measures preemptions, prompt token equality and offline-vs-offline repeatability.
+
+- **Bench v2** (job 12253794, git 616d3b7). Offline engine run twice on identical input: 99.93%
+  same outcome, 99.36% identical text (100% on every tool-calling suite). Service vs offline:
+  91.0% same outcome, 54.9% identical text, and only 54.1% of prompts had the same token count.
+  Service vs itself at two concurrency levels: about 98% same outcome, about 82% identical text.
+  **Root cause: Postgres `jsonb` sorts object keys**, so tool schemas came back from the
+  `samples` table reordered and the chat template rendered a different prompt for every
+  tool-calling sample (77.7% of the pool). Fixed by storing samples and traces as `json`
+  (migration 0002); the schema now goes through Alembic, and a test asserts key order survives.
+  Throughput peaked at 128 in flight (1,000 responses in 5.7 s, 175/s); 256 and 512 were about
+  2.5x slower with no vLLM preemptions, cause not yet identified. Bench v3 reruns after the fix.

@@ -41,7 +41,7 @@ def make(args: argparse.Namespace) -> None:
     rng = random.Random(args.seed)
     total = len(recs)
     picked: list[dict[str, Any]] = []
-    for kind, items in sorted(by_kind.items()):
+    for _kind, items in sorted(by_kind.items()):
         rng.shuffle(items)
         k = max(min(4, len(items)), round(args.n * len(items) / total))
         picked += items[:k]
@@ -50,27 +50,35 @@ def make(args: argparse.Namespace) -> None:
     for i, r in enumerate(picked):
         s = samples[r["id"]]
         called = [next(iter(c)) for c in s["reference"]["calls"]]
-        tools = [t for t in s.get("tools") or [] if t["name"] in called] or (s.get("tools") or [])[:3]
-        sheet.append({
-            "item": i,
-            "messages": s["messages"],
-            "tools": tools,
-            "n_tools_offered": len(s.get("tools") or []),
-            "reference": s["reference"],
-            "model_output": r["completion"][:3000],
-            "finish_reason": r.get("finish_reason"),
-        })
+        tools = [t for t in s.get("tools") or [] if t["name"] in called] or (s.get("tools") or [])[
+            :3
+        ]
+        sheet.append(
+            {
+                "item": i,
+                "messages": s["messages"],
+                "tools": tools,
+                "n_tools_offered": len(s.get("tools") or []),
+                "reference": s["reference"],
+                "model_output": r["completion"][:3000],
+                "finish_reason": r.get("finish_reason"),
+            }
+        )
         key.append({"item": i, "id": r["id"], "suite": r["suite"], "auto": r["failure"]})
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("".join(json.dumps(x) + "\n" for x in sheet))
     out.with_name(out.stem + ".key.jsonl").write_text("".join(json.dumps(x) + "\n" for x in key))
-    print(f"{len(sheet)} items from {total} failures; causes {dict(Counter(k['auto']['kind'] for k in key))}")
+    print(
+        f"{len(sheet)} items from {total} failures; causes {dict(Counter(k['auto']['kind'] for k in key))}"
+    )
 
 
 def score(args: argparse.Namespace) -> None:
-    key = {k["item"]: k for k in map(json.loads, Path(args.key).open())}
-    labels = [json.loads(line) for line in Path(args.labels).open()]
+    key = {k["item"]: k for k in map(json.loads, Path(args.key).read_text().splitlines())}
+    labels = [
+        json.loads(line) for line in Path(args.labels).read_text().splitlines() if line.strip()
+    ]
     agree = 0
     ref_errors = 0
     confusion: Counter[tuple[str, str]] = Counter()
@@ -90,8 +98,12 @@ def score(args: argparse.Namespace) -> None:
         "n": n,
         "agreement": agree / n,
         "reference_wrong": ref_errors / n,
-        "by_auto_cause": {k: {"n": v[0], "agreement": v[1] / v[0]} for k, v in sorted(per_kind.items())},
-        "disagreements": [{"auto": a, "auditor": h, "n": c} for (a, h), c in confusion.most_common()],
+        "by_auto_cause": {
+            k: {"n": v[0], "agreement": v[1] / v[0]} for k, v in sorted(per_kind.items())
+        },
+        "disagreements": [
+            {"auto": a, "auditor": h, "n": c} for (a, h), c in confusion.most_common()
+        ],
     }
     print(json.dumps(res, indent=2))
     if args.out:
