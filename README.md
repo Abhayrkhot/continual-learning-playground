@@ -52,7 +52,27 @@ Validation only. Round 1 was selected on `fc_val` alone and had no abstention sp
 Abstention over training (`irr_val`: validation queries with their answering tools removed):
 
 <!-- gen:abstention -->
-_Not measured yet._
+| Step | `r1-toolcall-s0` fc_val / irr_val |
+|---|---|
+| 0 | 69.6% / 88.8% |
+| 25 | 72.4% / 0.0% |
+| 50 | 80.0% / 0.0% |
+| 75 | 79.4% / 0.0% |
+| 100 | 81.0% / 0.0% |
+| 125 | 81.4% / 0.0% |
+| 150 | 79.6% / 0.0% |
+| 175 | 80.2% / 0.0% |
+| 200 | 82.0% / 0.0% |
+| 225 | 82.4% / 0.0% |
+| 250 | 83.4% / 0.0% |
+| 275 | 80.8% / 0.0% |
+| 300 | 82.4% / 0.0% |
+| 325 | 82.4% / 0.0% |
+| 350 | 80.4% / 0.0% |
+| 375 | 82.6% / 0.0% |
+| 400 | 82.8% / 0.0% |
+
+Step 0 is the starting policy. Round 1's checkpoints were re-scored on `irr_val` after the amendment; that re-scoring did not change round 1's own selection.
 <!-- /gen:abstention -->
 
 ### Evaluation service on a real model

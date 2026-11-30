@@ -60,6 +60,11 @@ Slurm jobs; git ids are the commit each job ran (`GIT_SHA` next to the code on s
   (the base model declines 2,068 of them 8/8), so training saw 1.4% abstention prompts against
   4.8% in the raw data, and `fc_val` has none. Seed 2 cancelled after 34 min (job 12253840).
   Fix: recipe `r1b` (docs/decisions.md, 2026-11-30 amendment).
+- **Round 1 re-scored on `irr_val`** (job 12256391, git b1e62b2; `--tag -guarded`, round 1's own
+  selection untouched). Base 88.8% on `irr_val`, against 88.75% on held-out BFCL irrelevance, so
+  the new split tracks the held-out one. Every round-1 checkpoint scores 0.0%, already at step
+  25 (when `fc_val` had only moved from 69.6% to 72.4%). The guarded rule rejects all 16 and
+  keeps the base model: round 1 would not have been promoted.
 
 ## Service
 
