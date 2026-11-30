@@ -26,6 +26,8 @@ gzip -c "$dir/rollouts.jsonl" > "$export_dir/rollouts.jsonl.gz"
 [ -f "$dir/selection.json" ] || python3 -m clpg.cli eval checkpoints --model "$model" \
   --run-dir "$dir" --data-dir "$CLPG_ROOT/data" --select-suite "$select"
 cp "$dir/selection.json" "$export_dir/"
-best=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['best']['adapter'])" "$dir/selection.json")
-python3 -m clpg.cli eval offline --model "$model" --suites heldout --adapter "$best" \
+# The selected point can be the start (step 0: base model, no adapter) if no checkpoint beat it
+# within the guards; the held-out run is then the starting policy, reported as such.
+best=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['best']['adapter'] or '')" "$dir/selection.json")
+python3 -m clpg.cli eval offline --model "$model" --suites heldout ${best:+--adapter "$best"} \
   --run-id "$(basename "$heldout")" --data-dir "$CLPG_ROOT/data" --out "$CLPG_RESULTS/runs"

@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from clpg.analysis.stats import wilson
 from clpg.analysis.summary import summarize
 from clpg.data.build import read_jsonl
 from clpg.models import get_model
@@ -23,7 +24,7 @@ from clpg.schemas.core import Sample, Task
 from clpg.scoring.registry import is_canonical_format, score_sample
 
 SUITE_SETS = {
-    "val": ["val/fc_val.jsonl", "val/gsm8k_val.jsonl"],
+    "val": ["val/fc_val.jsonl", "val/irr_val.jsonl", "val/gsm8k_val.jsonl"],
     "heldout": [
         "suites/fc_unseen.jsonl",
         "suites/bfcl_ast.jsonl",
@@ -185,28 +186,68 @@ def checkpoint_dirs(run_dir: Path) -> list[tuple[int, Path]]:
     return sorted(out)
 
 
-def sweep_checkpoints(
-    model: str, run_dir: Path, data_dir: Path, select_suite: str = "fc_val", seed: int = 0
+def select_checkpoint(
+    curve: list[dict[str, Any]], select_suite: str, guard_suites: list[str] | tuple[str, ...] = ()
 ) -> dict[str, Any]:
-    """Score every saved adapter on the validation suites and pick the best on `select_suite`
-    (ties go to the earlier step). Held-out suites are never touched here."""
+    """The pre-registered selection rule (docs/decisions.md). `curve[0]` is the starting policy
+    (step 0). A point is eligible if, on every guard suite, it is no lower than the start minus
+    the half-width of the start's 95% Wilson interval; among eligible points (the start always
+    is) the highest `select_suite` accuracy wins, ties to the earlier step."""
+    start = curve[0]
+    floors = {}
+    for g in guard_suites:
+        p, n = start[g], start["n"][g]
+        lo, hi = wilson(round(p * n), n)
+        floors[g] = p - (hi - lo) / 2
+    eligible = [c for c in curve if all(c[g] >= floors[g] for g in guard_suites)]
+    best = max(eligible, key=lambda c: (c.get(select_suite, 0.0), -c["step"]))
+    return {
+        "select_suite": select_suite,
+        "guard": {
+            "suites": list(guard_suites),
+            "floors": floors,
+            "rejected_steps": [c["step"] for c in curve if c not in eligible],
+        },
+        "best": best,
+        "curve": curve,
+    }
+
+
+def sweep_checkpoints(
+    model: str,
+    run_dir: Path,
+    data_dir: Path,
+    select_suite: str = "fc_val",
+    guard_suites: list[str] | None = None,
+    seed: int = 0,
+    tag: str = "",
+) -> dict[str, Any]:
+    """Score the starting policy (step 0: the base model, or the run's `init_adapter`) and every
+    saved adapter on the validation suites, then apply `select_checkpoint`. Guard suites and the
+    start default to the run's own config.json. Held-out suites are never touched here."""
+    cfg_path = run_dir / "config.json"
+    cfg = json.loads(cfg_path.read_text()) if cfg_path.exists() else {}
+    if guard_suites is None:
+        guard_suites = list(cfg.get("guard_suites") or [])
     samples = load_samples(data_dir, ["val"])
     ev = OfflineEvaluator(model, seed=seed)
+    points: list[tuple[int, str | None]] = [(0, cfg.get("init_adapter"))]
+    points += [(step, str(path)) for step, path in checkpoint_dirs(run_dir)]
+    if len(points) == 1:
+        raise RuntimeError(f"no checkpoints under {run_dir}")
     curve = []
-    for step, path in checkpoint_dirs(run_dir):
+    for step, adapter in points:
         summ = ev.evaluate(
-            samples, f"step-{step}", run_dir / "val", adapter=str(path), suites=["val"]
+            samples, f"step-{step}", run_dir / f"val{tag}", adapter=adapter, suites=["val"]
         )
         curve.append(
             {
                 "step": step,
-                "adapter": str(path),
+                "adapter": adapter,
                 **{k: v["accuracy"] for k, v in summ["suites"].items()},
+                "n": {k: v["n"] for k, v in summ["suites"].items()},
             }
         )
-    if not curve:
-        raise RuntimeError(f"no checkpoints under {run_dir}")
-    best = max(curve, key=lambda c: (c.get(select_suite, 0.0), -c["step"]))
-    sel = {"select_suite": select_suite, "best": best, "curve": curve}
-    (run_dir / "selection.json").write_text(json.dumps(sel, indent=2) + "\n")
+    sel = select_checkpoint(curve, select_suite, guard_suites)
+    (run_dir / f"selection{tag}.json").write_text(json.dumps(sel, indent=2) + "\n")
     return sel

@@ -2,6 +2,10 @@
 # Rebuild $CLPG_ROOT/data if its manifest does not hash-match results/data_manifest.json of this
 # commit (cheap check; a rebuild from the cached raw files takes about a minute).
 set -euo pipefail
+# Jobs that start together must not rebuild concurrently (one rebuilds, the others then see a
+# matching manifest).
+exec 9>"$CLPG_ROOT/.data.lock"
+flock 9
 ok=$(python3 - <<'PY'
 import json, os
 root = os.environ["CLPG_ROOT"]

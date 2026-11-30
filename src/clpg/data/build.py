@@ -3,7 +3,7 @@
 Layout under ``out``::
 
     suites/  fc_unseen, bfcl_ast, bfcl_irrelevance, gsm8k_test   (held-out, reported)
-    val/     fc_val, gsm8k_val                                    (checkpoint selection)
+    val/     fc_val, gsm8k_val, irr_val                           (checkpoint selection)
     train/   fc_train, gsm8k_train
     manifest.json                                                 (counts, hashes, drops)
 
@@ -121,6 +121,7 @@ def build(raw: Path, out: Path) -> dict[str, Any]:
         "suites/gsm8k_test.jsonl": g_test,
         "val/fc_val.jsonl": kept["fc_val"],
         "val/gsm8k_val.jsonl": g_val,
+        "val/irr_val.jsonl": split.irr_val,
         "train/fc_train.jsonl": kept["fc_train"],
         "train/gsm8k_train.jsonl": g_train,
     }

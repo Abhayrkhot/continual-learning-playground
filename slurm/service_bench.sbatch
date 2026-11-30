@@ -58,6 +58,7 @@ in_image python3 scripts/service_bench.py --api "http://127.0.0.1:$api_port" \
   --data-dir "$CLPG_ROOT/data" --offline-run "$offline" --label "$label" --out "$out"
 tail -5 "$tmp/worker.log"
 cp "$tmp/vllm.log" "${out%.json}-vllm.log"
+cp "$tmp/worker.log" "${out%.json}-worker.log"
 
 # Floor for run-to-run agreement: the offline engine twice on identical input (same batch).
 for p in "${pids[@]}"; do kill -- -"$p" 2>/dev/null || true; done

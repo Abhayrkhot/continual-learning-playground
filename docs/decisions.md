@@ -72,3 +72,44 @@ evaluated for this model only from here on.
   on GSM8K (learning).
 - **Promotion gate** (what the playground would enforce before shipping a new version): no
   suite may drop below its round-1 accuracy by more than its paired CI half-width.
+
+## 2026-11-30 amendment: abstention in training and in checkpoint selection (after round 1)
+
+**What happened.** Round 1 (`r1-toolcall`, git 648014c) improved the primary metric on both
+finished seeds (seed 0: 64.17% to 74.30%; seed 1: 74.58%) and broke abstention: on BFCL
+irrelevance the selected checkpoints were correct on 0.0% and 2.5% of the 240 prompts (base
+88.75%), nearly every failure an `unexpected_call`. Two causes, both in the protocol:
+
+1. The pass-rate filter keeps prompts the base model solves 1-7 times out of 8. The base model
+   declines 91% of abstention prompts 8/8, so the filter kept 157 of 2,264 (1.4% of training
+   prompts, against 4.8% in the raw data). GRPO then learned "always call a tool".
+2. Validation had no abstention suite (`fc_val` is all calls), so selection could not see it.
+
+**What changed** (recipe `r1b-toolcall`, configs/grpo/r1b_toolcall.toml; nothing else differs
+from round 1):
+
+- **`irr_val`** (500, new validation split): queries whose answering tools are validation
+  tools, with those tools removed so only the row's own distractors remain (never test tools);
+  the correct output is no call. 473 distinct removed-tool sets. Every pre-existing split is
+  byte-identical (checked against the committed manifest).
+- **`abstain_fraction = 0.1`**: 10% of training prompts are abstention prompts from `fc_train`
+  drawn without the pass-rate filter. They give zero gradient while the policy declines
+  correctly and start contributing as soon as it over-calls. 10% is a judgment call (about 3 per
+  32-prompt step), not tuned on anything.
+- **Selection rule.** The starting policy is evaluated as step 0. A checkpoint is eligible only
+  if its `irr_val` accuracy is at least the start's minus the half-width of the start's 95%
+  Wilson interval; among eligible points (the start always is) the highest `fc_val` wins, ties
+  to the earlier step. If the start wins, the held-out run is the base model, reported as such.
+
+**What is reported.** Round 1 stays in the results as run (two seeds; seed 2 was cancelled
+after 34 minutes once the failure was clear, to spend the GPU time on `r1b`). The headline
+recipe is `r1b` over 3 seeds with the same held-out evaluation, primary metric and bootstrap
+CIs. Held-out suites were evaluated for round 1 before this amendment, so `r1b` is a second
+look at the held-out data; the fix is motivated by a failure mode, not by the primary metric,
+and the primary metric is not what the change targets.
+
+**Round 2 follows.** It starts from the `r1b` seed-0 adapter instead of round 1's. The replay
+arm replays the `r1b` mix (abstention included), and both arms keep selecting on `gsm8k_val`
+but with `fc_val` and `irr_val` as guards: a continual update is only promotable if it keeps
+what the previous round learned. The naive arm's final checkpoint is also evaluated on the
+held-out suites unselected, so its forgetting is measured even if the guards reject it.

@@ -1,0 +1,35 @@
+# Round 1b: round 1 plus the 2026-11-30 amendment (docs/decisions.md). Round 1's pass-rate
+# filter dropped 91% of abstention prompts (the base model declines them 8/8), training ended
+# up with 1.4% abstention prompts, and the selected checkpoint called a tool on all 240 BFCL
+# irrelevance prompts (base: 88.8% correct). Two changes, nothing else:
+#  * abstain_fraction: 10% of prompts are abstention prompts from fc_train, not pass-rate
+#    filtered. Not tuned: about 3 per 32-prompt step, double the raw data's 4.8% share.
+#  * guard_suites: a checkpoint is only eligible if irr_val (validation abstention) stays within
+#    the 95% CI half-width of the starting policy's.
+name = "r1b-toolcall"
+model = "qwen3-0.6b"
+train_files = { "train/fc_train.jsonl" = 1.0 }
+passrate_file = "../passrate/qwen3-0.6b-n48000.jsonl"
+abstain_fraction = 0.1
+n_prompts = 12800
+max_prompt_tokens = 3072
+lora_r = 32
+lora_alpha = 64
+lora_dropout = 0.05
+learning_rate = 2e-5
+warmup_steps = 10
+lr_scheduler = "constant_with_warmup"
+max_steps = 400
+prompts_per_step = 32
+num_generations = 8
+micro_batch = 16
+beta = 0.0
+loss_type = "dapo"
+scale_rewards = "group"
+temperature = 1.0
+max_completion_length = 512
+reward = "binary"
+save_steps = 25
+vllm_gpu_memory_utilization = 0.35
+select_suite = "fc_val"
+guard_suites = ["irr_val"]

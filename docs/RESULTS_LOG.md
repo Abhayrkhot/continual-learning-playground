@@ -43,6 +43,15 @@ Slurm jobs; git ids are the commit each job ran (`GIT_SHA` next to the code on s
   84% of prompt groups had identical rewards in step 1, which is why the pass-rate filter exists.
 - **Checkpoint sweep test** (job 12247875): vLLM loads TRL's LoRA checkpoints; fc_val 70.6% after
   4 steps (base 69.6%, noise).
+- **Round 1** (`r1-toolcall`, git 648014c, H200 gpu-short chains; seed 0 jobs 12253834-5, seed 1
+  12253837-9). 400 steps in about 1.9 h each (11,394 prompts, 1.12 epochs). Selected on `fc_val`:
+  step 250 (83.4%) and step 350 (83.6%), base 69.6%. Held-out, seed 0 / seed 1: primary 74.30% /
+  74.58% (base 64.17%), `fc_unseen` 81.15% / 80.85%, `bfcl_ast` 68.48% / 69.25%, `gsm8k_test`
+  62.70% / 62.93% (base 64.67%), and **`bfcl_irrelevance` 0.0% / 2.5% (base 88.75%)**: the model
+  calls a tool whatever it is offered. The pass-rate filter kept 157 of 2,264 abstention prompts
+  (the base model declines 2,068 of them 8/8), so training saw 1.4% abstention prompts against
+  4.8% in the raw data, and `fc_val` has none. Seed 2 cancelled after 34 min (job 12253840).
+  Fix: recipe `r1b` (docs/decisions.md, 2026-11-30 amendment).
 
 ## Service
 
@@ -63,3 +72,23 @@ Slurm jobs; git ids are the commit each job ran (`GIT_SHA` next to the code on s
   (migration 0002); the schema now goes through Alembic, and a test asserts key order survives.
   Throughput peaked at 128 in flight (1,000 responses in 5.7 s, 175/s); 256 and 512 were about
   2.5x slower with no vLLM preemptions, cause not yet identified. Bench v3 reruns after the fix.
+
+- **Bench v3** (job 12254297, git 41a1754; kept as results/prelim/service_bench_v3.json). The
+  JSON fix worked: prompts token-identical to the offline path on 100% of samples, service vs
+  offline 97.9% same outcome (tool-calling suites 99.3-99.6%; offline vs itself 99.97%). The
+  throughput problem got clearer: 137/s at 64 in flight, then about 70/s at 128, 256 and 512,
+  with zero preemptions and no waiting requests. vLLM captures CUDA graphs up to batch 512, so
+  that was not it, and its 10 s log lines showed 0 to 9 running requests during the 128 to 512
+  sweeps: the server was idle, the stall was on the client side.
+- **Service overhead without a GPU** (`scripts/service_overhead_bench.sh`: the same bench
+  against `scripts/fake_openai.py`, which answers with the offline run's completions after
+  20 ms + 5 ms per token). Same shape on the box: 76/s at 64 in flight, 61/s at 128, 55/s at
+  512, p50 latency 250 ms to 1.2 s while the fake server's latency is fixed. Prompt rendering
+  is 0.08 ms per sample, so not the event loop. A client-only test settled it: against a server
+  with a fixed 250 ms latency, httpx 0.29's async pool gives 224 req/s at 64 in flight and 62 to
+  68 req/s at 128 to 512; aiohttp 3.14 gives 246, 496, 964 and 1,804 req/s (ideal 256 to 2,048).
+  The model backends now use aiohttp (as vLLM's own benchmark client does) and the tokenizer is
+  loaded once per process instead of once per run. Fake-server bench after the change: 98/s at
+  64, 133/s at 128, 162/s at 256, 174/s at 512 (bounded by the slowest single request, a
+  1,024-token answer); the full 5,910 pool in 28.2 s instead of 92.7 s. A test now fails if 256
+  concurrent requests to a 200 ms server take more than 1.5 s.

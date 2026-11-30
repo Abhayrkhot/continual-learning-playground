@@ -1,10 +1,11 @@
-# Round 2 (continual): GSM8K math starting from the selected round-1 adapter (passed with
+# Round 2 (continual): GSM8K math starting from the selected round-1b adapter (passed with
 # --init-adapter), with 20% of prompts replaying round-1 tool-calling data (pass-rate
 # filtered) to limit forgetting.
 name = "r2-math-replay"
 model = "qwen3-0.6b"
 train_files = { "train/gsm8k_train.jsonl" = 0.8, "train/fc_train.jsonl" = 0.2 }
 passrate_file = "../passrate/qwen3-0.6b-n48000.jsonl"  # filters the fc_train share only
+abstain_fraction = 0.1  # replay the round-1b mix, abstention included
 n_prompts = 6400
 max_prompt_tokens = 3072
 learning_rate = 2e-5
@@ -23,3 +24,4 @@ reward = "binary"
 save_steps = 25
 select_suite = "gsm8k_val"
 vllm_gpu_memory_utilization = 0.35
+guard_suites = ["fc_val", "irr_val"]  # what round 1 learned must survive (2026-11-30 amendment)

@@ -126,6 +126,96 @@ def test_split_by_tool_never_leaks() -> None:
     assert res.dropped["train_query_in_eval"] == 1
 
 
+def test_irr_val_removes_answering_tools_and_leaves_other_splits_alone() -> None:
+    train_t, test_t, val_t = _names("train", 4), _names("test", 1), _names("val", 4)
+    rows = [
+        _row("q1", [train_t[0]], [train_t[0]]),
+        _row("q4", [val_t[0]], [val_t[0]]),  # fc_val (and nothing left once removed)
+        _row("v1", [val_t[1], train_t[1]], [val_t[1]], origin="distilabel"),  # irr_val
+        _row("v2", [val_t[2], val_t[3]], [val_t[2]], origin="distilabel"),  # irr_val
+        _row("v3", [val_t[1], test_t[0]], [val_t[1]], origin="distilabel"),  # test distractor
+        _row("Q1", [val_t[2], train_t[2]], [val_t[2]], origin="distilabel"),  # query in train
+    ]
+    base = split_rows(rows, n_test=10, n_val=10, n_irr_val=0, validate=self_check)
+    res = split_rows(rows, n_test=10, n_val=10, validate=self_check)
+    for a, b in [(base.train, res.train), (base.val, res.val), (base.test, res.test)]:
+        assert [x.model_dump() for x in a] == [x.model_dump() for x in b]
+    by_q = {s.messages[0].content: s for s in res.irr_val}
+    assert sorted(by_q) == ["v1", "v2"]
+    v1 = by_q["v1"]
+    assert [t.name for t in v1.tools or []] == [train_t[1]]
+    assert v1.reference == {"calls": [], "order_sensitive": False}
+    assert v1.suite == "irr_val" and v1.meta["removed"] == [val_t[1]]
+    assert self_check(v1) is None
+
+
+def test_abstain_fraction_bypasses_the_passrate_filter(tmp_path: Any) -> None:
+    from clpg.training.grpo import TrainConfig, load_prompts
+
+    def sample(i: int, kind: str) -> Sample:
+        return Sample(
+            id=f"s{i}",
+            suite="fc_train",
+            task=Task.toolcall,
+            messages=[Message(role="user", content=f"q{i}")],
+            reference={"calls": [], "order_sensitive": False},
+            meta={"kind": kind},
+        )
+
+    rows = [sample(i, "irrelevance" if i % 10 == 0 else "calls") for i in range(200)]
+    (tmp_path / "train").mkdir()
+    (tmp_path / "train/fc_train.jsonl").write_text(
+        "".join(s.model_dump_json() + "\n" for s in rows)
+    )
+    # pass rates: every abstention prompt solved 8/8 (filtered out), every call prompt 4/8
+    (tmp_path / "pr.jsonl").write_text(
+        "".join(
+            json.dumps({"id": s.id, "passed": 8 if s.meta["kind"] == "irrelevance" else 4, "k": 8})
+            + "\n"
+            for s in rows
+        )
+    )
+
+    class Tok:
+        def apply_chat_template(self, conversation: Any, **kw: Any) -> str:
+            return conversation[-1]["content"]
+
+        def __call__(self, text: str, add_special_tokens: bool = False) -> Any:
+            return type("E", (), {"input_ids": text.split()})()
+
+    def kinds(frac: float) -> dict[str, int]:
+        cfg = TrainConfig(
+            name="t",
+            model="qwen3-0.6b",
+            passrate_file="pr.jsonl",
+            n_prompts=100,
+            abstain_fraction=frac,
+        )
+        got, _ = load_prompts(cfg, tmp_path, Tok())
+        out: dict[str, int] = {}
+        for s in got:
+            out[s.meta["kind"]] = out.get(s.meta["kind"], 0) + 1
+        return out
+
+    assert kinds(0.0) == {"calls": 100}  # round 1: the filter leaves no abstention prompts
+    assert kinds(0.1) == {"calls": 90, "irrelevance": 10}
+
+
+def test_select_checkpoint_guard() -> None:
+    from clpg.inference.offline import select_checkpoint
+
+    def pt(step: int, fc: float, irr: float) -> dict[str, Any]:
+        return {"step": step, "fc_val": fc, "irr_val": irr, "n": {"fc_val": 500, "irr_val": 500}}
+
+    curve = [pt(0, 0.70, 0.90), pt(25, 0.80, 0.89), pt(50, 0.85, 0.40), pt(75, 0.80, 0.95)]
+    assert select_checkpoint(curve, "fc_val")["best"]["step"] == 50  # unguarded: round 1 rule
+    sel = select_checkpoint(curve, "fc_val", ["irr_val"])
+    assert sel["guard"]["rejected_steps"] == [50]
+    assert sel["best"]["step"] == 25  # tie with 75 goes to the earlier step
+    worse = [pt(0, 0.70, 0.90), pt(25, 0.90, 0.10)]
+    assert select_checkpoint(worse, "fc_val", ["irr_val"])["best"]["step"] == 0
+
+
 def test_reference_answer_roundtrip() -> None:
     s = Sample(
         id="x",

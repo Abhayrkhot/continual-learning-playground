@@ -80,13 +80,18 @@ def eval_checkpoints(
     run_dir: Annotated[Path, typer.Option(help="Training output directory")],
     data_dir: Annotated[Path, typer.Option()] = Path("data"),
     select_suite: str = "fc_val",
+    guard_suite: Annotated[
+        list[str] | None, typer.Option(help="Overrides the run config's guard_suites")
+    ] = None,
+    tag: Annotated[str, typer.Option(help="Write selection{tag}.json and val{tag}/")] = "",
 ) -> None:
-    """Score every checkpoint on the validation suites and select the best."""
+    """Score the start and every checkpoint on the validation suites and select the best."""
     from clpg.inference.offline import sweep_checkpoints
 
-    sel = sweep_checkpoints(model, run_dir, data_dir, select_suite)
+    sel = sweep_checkpoints(model, run_dir, data_dir, select_suite, guard_suite, tag=tag)
     for c in sel["curve"]:
         typer.echo(json.dumps(c))
+    typer.echo(f"guard: {json.dumps(sel['guard'])}")
     typer.echo(f"best: {json.dumps(sel['best'])}")
 
 

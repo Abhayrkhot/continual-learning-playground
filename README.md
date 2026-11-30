@@ -11,31 +11,49 @@ README and the results disagree. Design decisions and their reasons are in
 
 ## Results
 
-### Held-out accuracy, base vs GRPO
+### Held-out accuracy: base, round 1, round 1b
 
 The primary metric was fixed before training: tool-calling accuracy on held-out samples,
 micro-averaged over APIGen calls to tools never seen in training and BFCL v3 AST.
 
-<!-- gen:headline -->
-| Suite | Base | GRPO + LoRA (mean of seeds) | Change (paired 95% CI) |
-|---|---|---|---|
-| **primary** | 64.2% | - | - |
-| `fc_unseen` | 69.5% | - | - |
-| `bfcl_ast` | 59.6% | - | - |
-| `bfcl_irrelevance` | 88.8% | - | - |
-| `gsm8k_test` | 64.7% | - | - |
+Round 1 is the pre-registered recipe. It raised the primary metric by about 10 points and
+taught the model to call a tool on every BFCL irrelevance prompt: the pass-rate filter that
+keeps only informative prompts had removed 91% of the abstention prompts, and validation had no
+abstention split to catch it. Round 1b changes exactly those two things (10% abstention prompts
+outside the filter, and an abstention guard on checkpoint selection); see the 2026-11-30
+amendment in [docs/decisions.md](docs/decisions.md).
 
-_GRPO runs pending._
+<!-- gen:headline -->
+| Suite | Base | Round 1 | Round 1 change (95% CI) | Round 1b | Round 1b change (95% CI) |
+|---|---|---|---|---|---|
+| **primary** | 64.2% | 74.4% ± 0.2 | +10.3 (+9.5 to +11.0) | _pending_ | - |
+| `fc_unseen` | 69.5% | 81.0% ± 0.2 | +11.5 (+10.4 to +12.6) | _pending_ | - |
+| `bfcl_ast` | 59.6% | 68.9% ± 0.5 | +9.2 (+8.2 to +10.3) | _pending_ | - |
+| `bfcl_irrelevance` | 88.8% | 1.2% ± 1.8 | -87.5 (-90.4 to -84.4) | _pending_ | - |
+| `gsm8k_test` | 64.7% | 62.8% ± 0.2 | -1.9 (-3.5 to -0.3) | _pending_ | - |
+
+Primary = `fc_unseen` + `bfcl_ast` (4,351 samples, pre-registered). Change is in points, a paired bootstrap over (sample, seed) pairs against the same base outputs; ± is the standard deviation across seeds. Round 1: 2 seeds.
 <!-- /gen:headline -->
 
-### Training runs (round 1)
+### Training runs
 
-Checkpoints every 25 steps, selected on `fc_val`; held-out suites are evaluated once, for the
+Checkpoints every 25 steps, selected on validation; held-out suites are evaluated once, for the
 selected checkpoint only.
 
 <!-- gen:training -->
-_Not measured yet._
+| Run | Steps | Selected step | fc_val | irr_val | gsm8k_val | Guard rejected | Job |
+|---|---|---|---|---|---|---|---|
+| r1-toolcall-s0 | 400 | 250 | 83.4% | - | 70.6% | - | 12253834 |
+| r1-toolcall-s1 | 400 | 350 | 83.6% | - | 73.2% | - | 12253837 |
+
+Validation only. Round 1 was selected on `fc_val` alone and had no abstention split; round 1b adds `irr_val` as a guard ([docs/decisions.md](docs/decisions.md)).
 <!-- /gen:training -->
+
+Abstention over training (`irr_val`: validation queries with their answering tools removed):
+
+<!-- gen:abstention -->
+_Not measured yet._
+<!-- /gen:abstention -->
 
 ### Evaluation service on a real model
 

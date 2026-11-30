@@ -51,6 +51,10 @@
     "val/gsm8k_val.jsonl": {
       "n": 500,
       "sha256": "68241612d93a10d1a4af7e59c3137e220e0d7967de1d4a085cc127fd02a4e6c5"
+    },
+    "val/irr_val.jsonl": {
+      "n": 500,
+      "sha256": "2244b996415dd6474013d285d70085e7f2f2689574c50a6f408114dd713304e8"
     }
   },
   "held_out_samples": 5910,

@@ -139,60 +139,73 @@ def _seed_runs(prefix: str) -> list[Path]:
     return [r for r in runs(prefix) if (r / "samples.jsonl.gz").exists()]
 
 
+RECIPES = [
+    ("heldout-r1-toolcall-s", "Round 1"),
+    ("heldout-r1b-toolcall-s", "Round 1b"),
+]
+
+
 def sec_headline() -> str:
+    """Base against each recipe: mean over seeds, pooled paired bootstrap CI against base."""
     base = _seed_runs("heldout-base-qwen3-0.6b-")
-    tuned = _seed_runs("heldout-r1-toolcall-s")
     if not base:
         return PENDING
-    b = load(base[-1] / "summary.json")
-    head = ["Suite", "Base", "GRPO + LoRA (mean of seeds)", "Change (paired 95% CI)"]
-    if not tuned:
-        rows = [["**primary**", pct(b["primary"]["accuracy"]), "-", "-"]] + [
-            [f"`{k}`", pct(b["suites"][k]["accuracy"]), "-", "-"] for k in HELDOUT_SUITES
-        ]
-        return table(head, rows) + "\n\n_GRPO runs pending._"
     sys.path.insert(0, str(ROOT / "src"))
     from clpg.analysis.stats import paired_bootstrap
 
     base_rec = records(base[-1])
-    sums = [load(t / "summary.json") for t in tuned]
-    recs = [records(t) for t in tuned]
-
-    def row(name: str, ids: list[str], key: str) -> list[str]:
-        accs = [
-            s[key]["accuracy"] if key == "primary" else s["suites"][key]["accuracy"] for s in sums
-        ]
-        a = [base_rec[i] for i in ids]
-        # pooled paired bootstrap over (sample, seed) pairs against the same base outputs
-        pa = a * len(recs)
-        pb = [rc[i] for rc in recs for i in ids]
-        mean, lo, hi = paired_bootstrap(pa, pb, iters=4000)
-        spread = f" ± {statistics.stdev(accs) * 100:.1f}" if len(accs) > 1 else ""
-        base_acc = sum(a) / len(a)
-        return [
-            name,
-            pct(base_acc),
-            f"{statistics.mean(accs) * 100:.1f}%{spread}",
-            f"{pts(mean)} pts ({pts(lo)} to {pts(hi)})",
-        ]
-
     suite_ids: dict[str, list[str]] = {}
     with gzip.open(base[-1] / "samples.jsonl.gz", "rt") as f:
         for r in map(json.loads, f):
             suite_ids.setdefault(r["suite"], []).append(r["id"])
-    primary_ids = suite_ids["fc_unseen"] + suite_ids["bfcl_ast"]
-    rows = [row("**primary** (fc_unseen + bfcl_ast)", primary_ids, "primary")]
-    rows += [row(f"`{k}`", suite_ids[k], k) for k in HELDOUT_SUITES]
-    return table(head, rows) + f"\n\n{len(tuned)} seeds; ± is the standard deviation across seeds."
+    keys = [("**primary**", "primary", suite_ids["fc_unseen"] + suite_ids["bfcl_ast"])]
+    keys += [(f"`{k}`", k, suite_ids[k]) for k in HELDOUT_SUITES]
+
+    head = ["Suite", "Base"]
+    cols: list[list[str]] = [[pct(sum(base_rec[i] for i in ids) / len(ids))] for _, _, ids in keys]
+    notes = []
+    for prefix, label in RECIPES:
+        tuned = _seed_runs(prefix)
+        head += [label, f"{label} change (95% CI)"]
+        if not tuned:
+            for c in cols:
+                c += ["_pending_", "-"]
+            continue
+        sums = [load(t / "summary.json") for t in tuned]
+        recs = [records(t) for t in tuned]
+        notes.append(f"{label}: {len(tuned)} seed{'s' if len(tuned) > 1 else ''}")
+        for c, (_, key, ids) in zip(cols, keys, strict=True):
+            accs = [
+                s[key]["accuracy"] if key == "primary" else s["suites"][key]["accuracy"]
+                for s in sums
+            ]
+            a = [base_rec[i] for i in ids]
+            mean, lo, hi = paired_bootstrap(
+                a * len(recs), [rc[i] for rc in recs for i in ids], iters=4000
+            )
+            spread = f" ± {statistics.stdev(accs) * 100:.1f}" if len(accs) > 1 else ""
+            c += [
+                f"{statistics.mean(accs) * 100:.1f}%{spread}",
+                f"{pts(mean)} ({pts(lo)} to {pts(hi)})",
+            ]
+    rows = [[name, *c] for (name, _, _), c in zip(keys, cols, strict=True)]
+    return table(head, rows) + (
+        "\n\nPrimary = `fc_unseen` + `bfcl_ast` (4,351 samples, pre-registered). Change is in "
+        "points, a paired bootstrap over (sample, seed) pairs against the same base outputs; "
+        "± is the standard deviation across seeds. " + "; ".join(notes) + "."
+    )
 
 
 def _bench() -> dict[str, Any] | None:
+    """The current service benchmark; superseded ones move to results/prelim/."""
     files = (
-        sorted((RES / "service_bench").glob("base-*.json"))
+        list((RES / "service_bench").glob("base-*.json"))
         if (RES / "service_bench").exists()
         else []
     )
-    return load(files[-1]) if files else None
+    if len(files) > 1:
+        raise SystemExit(f"more than one current benchmark in results/service_bench: {files}")
+    return load(files[0]) if files else None
 
 
 def sec_service() -> str:
@@ -274,7 +287,12 @@ def sec_determinism() -> str:
 def sec_training() -> str:
     tdir = RES / "train"
     runs_ = (
-        sorted(p for p in tdir.glob("r1-toolcall-s*") if (p / "selection.json").exists())
+        sorted(
+            p
+            for pat in ("r1-toolcall-s*", "r1b-toolcall-s*")
+            for p in tdir.glob(pat)
+            if (p / "selection.json").exists()
+        )
         if tdir.exists()
         else []
     )
@@ -286,17 +304,63 @@ def sec_training() -> str:
         cfg = load(r / "config.json")
         steps = [json.loads(x)["step"] for x in (r / "metrics.jsonl").read_text().splitlines()]
         best = sel["best"]
+        rejected = (sel.get("guard") or {}).get("rejected_steps")
         rows.append(
             [
                 r.name,
                 str(max(steps)),
                 str(best["step"]),
                 pct(best.get("fc_val")),
+                pct(best.get("irr_val")),
                 pct(best.get("gsm8k_val")),
+                "-" if rejected is None else str(len(rejected)),
                 str(cfg.get("slurm_job", "-")),
             ]
         )
-    return table(["Run", "Steps", "Selected step", "fc_val", "gsm8k_val", "Job"], rows)
+    return table(
+        [
+            "Run",
+            "Steps",
+            "Selected step",
+            "fc_val",
+            "irr_val",
+            "gsm8k_val",
+            "Guard rejected",
+            "Job",
+        ],
+        rows,
+    ) + (
+        "\n\nValidation only. Round 1 was selected on `fc_val` alone and had no abstention split; "
+        "round 1b adds `irr_val` as a guard ([docs/decisions.md](docs/decisions.md))."
+    )
+
+
+def sec_abstention() -> str:
+    """irr_val over training: round 1 (re-scored after the fact) against round 1b."""
+    tdir = RES / "train"
+    curves = []
+    for name, fname in [
+        ("r1-toolcall-s0", "selection-guarded.json"),
+        ("r1b-toolcall-s0", "selection.json"),
+    ]:
+        f = tdir / name / fname
+        if f.exists():
+            curves.append((name, {c["step"]: c for c in load(f)["curve"]}))
+    if not curves:
+        return PENDING
+    steps = sorted({s for _, c in curves for s in c})
+    rows = [
+        [str(st)]
+        + [
+            f"{pct(c[st].get('fc_val'))} / {pct(c[st].get('irr_val'))}" if st in c else "-"
+            for _, c in curves
+        ]
+        for st in steps
+    ]
+    return table(["Step"] + [f"`{n}` fc_val / irr_val" for n, _ in curves], rows) + (
+        "\n\nStep 0 is the starting policy. Round 1's checkpoints were re-scored on `irr_val` "
+        "after the amendment; that re-scoring did not change round 1's own selection."
+    )
 
 
 SECTIONS = {
@@ -307,6 +371,7 @@ SECTIONS = {
     "service": sec_service,
     "determinism": sec_determinism,
     "training": sec_training,
+    "abstention": sec_abstention,
 }
 
 

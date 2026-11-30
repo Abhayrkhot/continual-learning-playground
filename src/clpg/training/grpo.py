@@ -11,6 +11,11 @@ Design choices (docs/decisions.md, PLAN.md):
   reward, so GRPO's group-normalized advantage is zero and they cost compute for nothing.
   ``passrate_file`` (from `clpg train passrate`) keeps only prompts with a pass rate strictly
   between 0 and 1.
+* That filter also removes nearly every abstention prompt (the base model already declines
+  91% of them 8/8), and round 1 trained a model that calls a tool on every BFCL irrelevance
+  prompt. ``abstain_fraction`` reserves a share of the tool-calling prompts for abstention
+  prompts drawn without the filter: they cost nothing while the policy declines correctly and
+  start producing gradient as soon as it begins to over-call.
 * Telemetry goes to ``metrics.jsonl`` (trainer logs + per-step rollout stats) and
   ``rollouts.jsonl`` (a sample of scored completions), which the service imports for the
   training-curve and reward-distribution views.
@@ -42,6 +47,7 @@ class TrainConfig:
     init_adapter: str | None = None  # continue from a previous round's adapter
     train_files: dict[str, float] = field(default_factory=lambda: {"train/fc_train.jsonl": 1.0})
     passrate_file: str | None = None
+    abstain_fraction: float = 0.0  # share of fc_train prompts that are abstention prompts
     n_prompts: int = 12800
     max_prompt_tokens: int = 3072
     seed: int = 0
@@ -84,6 +90,7 @@ class TrainConfig:
     logging_steps: int = 1
     vllm_gpu_memory_utilization: float = 0.35
     select_suite: str = "fc_val"  # validation suite that picks the checkpoint
+    guard_suites: list[str] = field(default_factory=list)  # must not regress vs the start
     rollout_log_fraction: float = 0.05  # share of rollouts whose completion text is kept
 
     @classmethod
@@ -116,20 +123,30 @@ def load_prompts(
     prompts: list[str] = []
     for rel, w in cfg.train_files.items():
         pool = read_jsonl(data_dir / rel)
-        if keep_ids is not None and "fc_train" in rel:
-            pool = [s for s in pool if s.id in keep_ids]
-        rng.shuffle(pool)
         want = round(cfg.n_prompts * w / total_w)
-        got = 0
-        for s in pool:
-            if got >= want:
-                break
-            p = render(s, tokenizer, spec.chat_template_kwargs)
-            if len(tokenizer(p, add_special_tokens=False).input_ids) > cfg.max_prompt_tokens:
-                continue
-            chosen.append(s)
-            prompts.append(p)
-            got += 1
+        parts = [(pool, want)]
+        if "fc_train" in rel:
+            calls = pool
+            if cfg.abstain_fraction:
+                calls = [s for s in pool if s.meta.get("kind") != "irrelevance"]
+            if keep_ids is not None:
+                calls = [s for s in calls if s.id in keep_ids]
+            n_abstain = round(want * cfg.abstain_fraction)
+            parts = [(calls, want - n_abstain)]
+            if n_abstain:
+                parts.append(([s for s in pool if s.meta.get("kind") == "irrelevance"], n_abstain))
+        for part, n in parts:
+            rng.shuffle(part)
+            got = 0
+            for s in part:
+                if got >= n:
+                    break
+                p = render(s, tokenizer, spec.chat_template_kwargs)
+                if len(tokenizer(p, add_special_tokens=False).input_ids) > cfg.max_prompt_tokens:
+                    continue
+                chosen.append(s)
+                prompts.append(p)
+                got += 1
     order = list(range(len(chosen)))
     rng.shuffle(order)
     return [chosen[i] for i in order], [prompts[i] for i in order]
@@ -233,7 +250,12 @@ def train(cfg: TrainConfig, data_dir: Path, out_dir: Path) -> Path:
     ds = Dataset.from_dict({"prompt": prompts, "sample_id": [s.id for s in samples]})
     (out_dir / "data.json").write_text(
         json.dumps(
-            {"n_prompts": len(samples), "by_suite": Counter(s.suite for s in samples)}, indent=2
+            {
+                "n_prompts": len(samples),
+                "by_suite": Counter(s.suite for s in samples),
+                "by_kind": Counter(s.meta.get("kind") or s.task.value for s in samples),
+            },
+            indent=2,
         )
     )
 

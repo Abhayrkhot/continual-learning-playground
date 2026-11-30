@@ -1,4 +1,4 @@
-# Round 2 (continual): GSM8K math starting from the selected round-1 adapter (passed with
+# Round 2 (continual): GSM8K math starting from the selected round-1b adapter (passed with
 # --init-adapter). No replay: measures how much tool calling is forgotten.
 name = "r2-math"
 model = "qwen3-0.6b"
@@ -21,3 +21,4 @@ reward = "binary"
 save_steps = 25
 select_suite = "gsm8k_val"
 vllm_gpu_memory_utilization = 0.35
+guard_suites = ["fc_val", "irr_val"]  # what round 1 learned must survive (2026-11-30 amendment)

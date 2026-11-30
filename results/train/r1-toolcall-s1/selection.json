@@ -1,0 +1,107 @@
+{
+  "select_suite": "fc_val",
+  "best": {
+    "step": 350,
+    "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-350",
+    "fc_val": 0.836,
+    "gsm8k_val": 0.732
+  },
+  "curve": [
+    {
+      "step": 25,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-25",
+      "fc_val": 0.782,
+      "gsm8k_val": 0.756
+    },
+    {
+      "step": 50,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-50",
+      "fc_val": 0.792,
+      "gsm8k_val": 0.74
+    },
+    {
+      "step": 75,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-75",
+      "fc_val": 0.802,
+      "gsm8k_val": 0.724
+    },
+    {
+      "step": 100,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-100",
+      "fc_val": 0.796,
+      "gsm8k_val": 0.716
+    },
+    {
+      "step": 125,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-125",
+      "fc_val": 0.806,
+      "gsm8k_val": 0.716
+    },
+    {
+      "step": 150,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-150",
+      "fc_val": 0.816,
+      "gsm8k_val": 0.7
+    },
+    {
+      "step": 175,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-175",
+      "fc_val": 0.814,
+      "gsm8k_val": 0.716
+    },
+    {
+      "step": 200,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-200",
+      "fc_val": 0.82,
+      "gsm8k_val": 0.72
+    },
+    {
+      "step": 225,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-225",
+      "fc_val": 0.824,
+      "gsm8k_val": 0.742
+    },
+    {
+      "step": 250,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-250",
+      "fc_val": 0.824,
+      "gsm8k_val": 0.728
+    },
+    {
+      "step": 275,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-275",
+      "fc_val": 0.826,
+      "gsm8k_val": 0.73
+    },
+    {
+      "step": 300,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-300",
+      "fc_val": 0.832,
+      "gsm8k_val": 0.724
+    },
+    {
+      "step": 325,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-325",
+      "fc_val": 0.832,
+      "gsm8k_val": 0.724
+    },
+    {
+      "step": 350,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-350",
+      "fc_val": 0.836,
+      "gsm8k_val": 0.732
+    },
+    {
+      "step": 375,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-375",
+      "fc_val": 0.832,
+      "gsm8k_val": 0.694
+    },
+    {
+      "step": 400,
+      "adapter": "/scratch/khot.ab/clpg/train/r1-toolcall-s1/checkpoints/checkpoint-400",
+      "fc_val": 0.834,
+      "gsm8k_val": 0.726
+    }
+  ]
+}

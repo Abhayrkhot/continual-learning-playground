@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gzip
 import io
 import json
+import time
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -329,48 +332,98 @@ async def test_validation_errors(client: httpx.AsyncClient) -> None:
 # --- backends (no database) -------------------------------------------------------------------
 
 
+@contextlib.asynccontextmanager
+async def http_server(handler: Any) -> AsyncIterator[str]:
+    """A real local HTTP server (aiohttp's test server) that routes every POST to `handler`."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    app = web.Application()
+    app.router.add_post("/{tail:.*}", handler)
+    srv = TestServer(app)
+    await srv.start_server()
+    try:
+        yield str(srv.make_url("")).rstrip("/")
+    finally:
+        await srv.close()
+
+
 async def test_post_with_retries() -> None:
+    import aiohttp
+    from aiohttp import web
+
     calls = {"n": 0}
 
-    def handler(req: httpx.Request) -> httpx.Response:
+    async def flaky(req: web.Request) -> web.Response:
         calls["n"] += 1
         if calls["n"] < 3:
-            return httpx.Response(503, headers={"retry-after": "0"})
-        return httpx.Response(200, json={"ok": True})
+            return web.Response(status=503, headers={"Retry-After": "0"})
+        return web.json_response({"ok": True})
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
-        assert await post_with_retries(c, "http://x/v1", {}, max_retries=4) == {"ok": True}
-        assert calls["n"] == 3
+    async def bad(req: web.Request) -> web.Response:
+        return web.Response(status=400, text="nope")
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(400))) as c:
+    async with aiohttp.ClientSession() as c:
+        async with http_server(flaky) as url:
+            assert await post_with_retries(c, f"{url}/v1", {}, max_retries=4) == {"ok": True}
+            assert calls["n"] == 3
+        async with http_server(bad) as url:
+            with pytest.raises(BackendError, match="HTTP 400"):
+                await post_with_retries(c, f"{url}/v1", {}, max_retries=4)
+        # nothing listening: connection errors are retried, then surface as BackendError
         with pytest.raises(BackendError):
-            await post_with_retries(c, "http://x/v1", {}, max_retries=4)
+            await post_with_retries(c, "http://127.0.0.1:9/v1", {}, 2, base_delay=0.001)
 
 
 async def test_completions_backend_sends_rendered_prompt() -> None:
+    from aiohttp import web
+
     seen: dict[str, Any] = {}
 
-    def handler(req: httpx.Request) -> httpx.Response:
-        seen.update(json.loads(req.content))
-        return httpx.Response(
-            200,
-            json={
+    async def handler(req: web.Request) -> web.Response:
+        seen.update(await req.json())
+        return web.json_response(
+            {
                 "choices": [{"text": "hi", "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 3, "completion_tokens": 1},
-            },
+            }
         )
 
     class Tok:
         def apply_chat_template(self, conversation: Any, **kw: Any) -> str:
             return "PROMPT:" + conversation[-1]["content"] + f":{len(kw['tools'] or [])}"
 
-    be = CompletionsBackend({"base_url": "http://vllm", "model": "m"}, 5, 1, 4)
-    be.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    be._tok = Tok()
-    gen = await be.generate(tool_sample(3), 64)
-    await be.aclose()
+    async with http_server(handler) as url:
+        be = CompletionsBackend({"base_url": url, "model": "m"}, 5, 1, 4)
+        be._tok = Tok()
+        gen = await be.generate(tool_sample(3), 64)
+        await be.aclose()
     assert seen["prompt"] == "PROMPT:get item 3:1" and seen["max_tokens"] == 64
     assert gen.text == "hi" and gen.completion_tokens == 1
+
+
+async def test_backend_client_scales_with_concurrency() -> None:
+    """256 requests in flight against a server that takes 200 ms each should finish in about
+    one latency. httpx's pool needed about 4 s here (62 req/s past 64 in flight)."""
+    from aiohttp import web
+
+    async def slow(req: web.Request) -> web.Response:
+        await req.read()
+        await asyncio.sleep(0.2)
+        return web.json_response({"choices": [{"text": "x", "finish_reason": "stop"}]})
+
+    class Tok:
+        def apply_chat_template(self, conversation: Any, **kw: Any) -> str:
+            return "p" * 4000
+
+    async with http_server(slow) as url:
+        be = CompletionsBackend({"base_url": url, "model": "m"}, 30, 0, 256)
+        be._tok = Tok()
+        t0 = time.perf_counter()
+        await asyncio.gather(*(be.generate(tool_sample(i), 8) for i in range(256)))
+        elapsed = time.perf_counter() - t0
+        await be.aclose()
+    assert elapsed < 1.5, f"256 concurrent requests took {elapsed:.2f}s"
 
 
 async def test_mock_backend_is_deterministic() -> None:

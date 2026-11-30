@@ -17,11 +17,13 @@ import hashlib
 import json
 import os
 import random
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-import httpx
+import aiohttp
+import orjson
 
 from clpg.prompts import chat_messages, render, tool_schemas
 from clpg.schemas.core import JSON, Sample
@@ -50,7 +52,7 @@ RETRY_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 
 
 async def post_with_retries(
-    client: httpx.AsyncClient,
+    session: aiohttp.ClientSession,
     url: str,
     payload: JSON,
     max_retries: int,
@@ -58,18 +60,21 @@ async def post_with_retries(
     max_delay: float = 8.0,
 ) -> JSON:
     """POST with exponential backoff and full jitter; honors Retry-After on 429/503."""
+    body = orjson.dumps(payload)
+    headers = {"Content-Type": "application/json"}
     attempt = 0
     while True:
         try:
-            resp = await client.post(url, json=payload)
-            if resp.status_code < 400:
-                data: JSON = resp.json()
-                return data
-            if resp.status_code not in RETRY_STATUS or attempt >= max_retries:
-                raise BackendError(f"HTTP {resp.status_code}: {resp.text[:300]}")
-            retry_after = resp.headers.get("retry-after")
-            delay = float(retry_after) if retry_after and retry_after.isdigit() else None
-        except (httpx.TransportError, httpx.TimeoutException) as e:
+            async with session.post(url, data=body, headers=headers) as resp:
+                if resp.status < 400:
+                    data: JSON = orjson.loads(await resp.read())
+                    return data
+                text = await resp.text()
+                if resp.status not in RETRY_STATUS or attempt >= max_retries:
+                    raise BackendError(f"HTTP {resp.status}: {text[:300]}")
+                retry_after = resp.headers.get("Retry-After")
+                delay = float(retry_after) if retry_after and retry_after.isdigit() else None
+        except (aiohttp.ClientError, TimeoutError) as e:
             if attempt >= max_retries:
                 raise BackendError(f"{type(e).__name__}: {e}") from e
             delay = None
@@ -80,6 +85,11 @@ async def post_with_retries(
 
 
 class _HTTPBackend:
+    """Shared HTTP plumbing. The client is aiohttp, not httpx: httpx's async connection pool
+    stops scaling past about 64 concurrent requests (62 req/s at 128 to 512 in flight against a
+    server with a fixed 250 ms latency, where aiohttp reaches 496 to 1,804 req/s), which capped
+    the service at a fraction of what vLLM could serve. See docs/RESULTS_LOG.md, bench v3."""
+
     def __init__(self, cfg: JSON, timeout_s: float, max_retries: int, concurrency: int) -> None:
         self.base_url = str(cfg["base_url"]).rstrip("/")
         self.model = str(cfg["model"])
@@ -89,15 +99,40 @@ class _HTTPBackend:
         key = cfg.get("api_key") or (
             os.environ.get(cfg["api_key_env"]) if cfg.get("api_key_env") else None
         )
-        headers = {"Authorization": f"Bearer {key}"} if key else {}
-        self.client = httpx.AsyncClient(
-            timeout=httpx.Timeout(timeout_s, connect=10.0),
-            limits=httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency),
-            headers=headers,
-        )
+        self.headers = {"Authorization": f"Bearer {key}"} if key else {}
+        self.timeout = aiohttp.ClientTimeout(total=timeout_s, connect=10.0)
+        self.concurrency = concurrency
+        self._session: aiohttp.ClientSession | None = None
+
+    @property
+    def session(self) -> aiohttp.ClientSession:
+        """Created on first use, inside the running event loop."""
+        if self._session is None:
+            self._session = aiohttp.ClientSession(
+                connector=aiohttp.TCPConnector(limit=self.concurrency),
+                timeout=self.timeout,
+                headers=self.headers,
+            )
+        return self._session
 
     async def aclose(self) -> None:
-        await self.client.aclose()
+        if self._session is not None:
+            await self._session.close()
+
+
+_TOKENIZERS: dict[str, Any] = {}
+_TOKENIZER_LOCK = threading.Lock()
+
+
+def load_tokenizer(tokenizer_id: str) -> Any:
+    """One tokenizer per id per process: loading it per run cost a Hub round trip each time."""
+    with _TOKENIZER_LOCK:
+        tok = _TOKENIZERS.get(tokenizer_id)
+        if tok is None:
+            from transformers import AutoTokenizer
+
+            tok = _TOKENIZERS[tokenizer_id] = AutoTokenizer.from_pretrained(tokenizer_id)
+        return tok
 
 
 class CompletionsBackend(_HTTPBackend):
@@ -111,18 +146,14 @@ class CompletionsBackend(_HTTPBackend):
     async def _tokenizer(self) -> Any:
         async with self._tok_lock:
             if self._tok is None:
-                from transformers import AutoTokenizer
-
-                self._tok = await asyncio.to_thread(
-                    AutoTokenizer.from_pretrained, self.tokenizer_id
-                )
+                self._tok = await asyncio.to_thread(load_tokenizer, self.tokenizer_id)
         return self._tok
 
     async def generate(self, sample: Sample, max_tokens: int) -> Generation:
         prompt = render(sample, await self._tokenizer(), self.template_kwargs)
         t0 = time.perf_counter()
         data = await post_with_retries(
-            self.client,
+            self.session,
             f"{self.base_url}/v1/completions",
             {
                 "model": self.model,
@@ -170,7 +201,7 @@ class ChatBackend(_HTTPBackend):
             payload["tools"] = tools
         t0 = time.perf_counter()
         data = await post_with_retries(
-            self.client, f"{self.base_url}/v1/chat/completions", payload, self.max_retries
+            self.session, f"{self.base_url}/v1/chat/completions", payload, self.max_retries
         )
         choice = data["choices"][0]
         usage = data.get("usage") or {}

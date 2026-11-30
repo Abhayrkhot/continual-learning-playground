@@ -56,6 +56,7 @@ class SplitResult:
     train: list[Sample] = field(default_factory=list)
     val: list[Sample] = field(default_factory=list)
     test: list[Sample] = field(default_factory=list)
+    irr_val: list[Sample] = field(default_factory=list)  # abstention, validation tools only
     dropped: Counter[str] = field(default_factory=Counter)
 
 
@@ -116,11 +117,13 @@ def split_rows(
     rows: Iterable[dict[str, Any]],
     n_test: int = 2000,
     n_val: int = 500,
+    n_irr_val: int = 500,
     validate: Callable[[Sample], str | None] | None = None,
 ) -> SplitResult:
     """`validate` returns None for a usable sample, else a rejection reason."""
     res = SplitResult()
     pool: dict[str, list[Sample]] = {"train": [], "val": [], "test": []}
+    irr_cands: list[Sample] = []
     for idx, row in enumerate(rows):
         sample, reason = _row_to_sample(row, idx)
         if sample is None:
@@ -133,6 +136,13 @@ def split_rows(
         listed, called = _listed(sample), _called(sample)
         listed_splits = {tool_split(n) for n in listed}
         called_splits = {tool_split(n) for n in called}
+        if (
+            called
+            and called_splits == {"val"}
+            and listed - called
+            and {tool_split(n) for n in listed - called} <= {"train", "val"}
+        ):
+            irr_cands.append(sample)
         if listed_splits <= {"train"}:
             pool["train"].append(sample)
         elif (
@@ -145,9 +155,11 @@ def split_rows(
         else:
             res.dropped["mixes_held_out_tools"] += 1
 
-    def take(samples: list[Sample], n: int, suite: str) -> list[Sample]:
-        """Round-robin over the set of called tools, so each API carries about equal weight
-        instead of the few popular ones dominating (stratified by tool set)."""
+    def take(
+        samples: list[Sample], n: int, suite: str, group: Callable[[Sample], set[str]] = _called
+    ) -> list[Sample]:
+        """Round-robin over the set of called tools (listed tools for abstention), so each API
+        carries about equal weight instead of the few popular ones dominating."""
         seen: set[str] = set()
         groups: dict[tuple[str, ...], list[Sample]] = {}
         for s in sorted(samples, key=lambda s: stable_key(s.id)):
@@ -155,7 +167,7 @@ def split_rows(
             if q in seen:
                 continue
             seen.add(q)
-            groups.setdefault(tuple(sorted(_called(s))), []).append(s)
+            groups.setdefault(tuple(sorted(group(s))), []).append(s)
         order = sorted(groups, key=lambda k: stable_key("|".join(k)))
         out: list[Sample] = []
         depth = 0
@@ -174,6 +186,35 @@ def split_rows(
             res.dropped["train_query_in_eval"] += 1
             continue
         res.train.append(s.model_copy(update={"suite": "fc_train"}))
+    # irr_val (added after round 1, docs/decisions.md 2026-11-30): queries whose answering
+    # tools are validation tools, with those tools removed so only the row's own distractors
+    # (train or validation tools, never test tools) remain and the right move is to call
+    # nothing. Built from rows no other split uses and filtered against every other split, so
+    # all pre-existing splits stay byte-identical.
+    seen = eval_queries | {norm_query(s.messages[0].content or "") for s in res.train}
+    used = {s.id for s in res.val}
+    cands = []
+    for s in irr_cands:
+        if s.id in used or norm_query(s.messages[0].content or "") in seen:
+            continue
+        called = _called(s)
+        cands.append(
+            s.model_copy(
+                update={
+                    "id": f"{s.id}-irr",
+                    "tools": [t for t in s.tools or [] if t.name not in called],
+                    "reference": {"calls": [], "order_sensitive": False},
+                    "meta": {
+                        **s.meta,
+                        "kind": "irrelevance",
+                        "n_calls": 0,
+                        "construction": "answering_tools_removed",
+                        "removed": sorted(called),
+                    },
+                }
+            )
+        )
+    res.irr_val = take(cands, n_irr_val, "irr_val", group=lambda s: set(s.meta["removed"]))
     return res
 
 
