@@ -45,6 +45,8 @@ RUN_COLS = [
     runs.c.finished_at,
     runs.c.error,
     runs.c.attempts,
+    runs.c.summary["overall"]["accuracy"].as_float().label("accuracy"),
+    runs.c.summary["primary"]["accuracy"].as_float().label("primary_accuracy"),
 ]
 ROW_COLS = [
     results.c.sample_id,
@@ -65,7 +67,11 @@ async def get_run_or_404(engine: Any, run_id: uuid.UUID) -> dict[str, Any]:
         row = (await conn.execute(select(runs).where(runs.c.id == run_id))).mappings().first()
     if row is None:
         raise HTTPException(404, "run not found")
-    return dict(row)
+    out = dict(row)
+    summary = out.get("summary") or {}
+    out["accuracy"] = summary.get("overall", {}).get("accuracy")
+    out["primary_accuracy"] = summary.get("primary", {}).get("accuracy")
+    return out
 
 
 @router.post("", status_code=201)

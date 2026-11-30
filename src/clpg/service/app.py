@@ -10,6 +10,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Scope
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -17,6 +19,18 @@ from clpg import __version__
 from clpg.config import Settings, get_settings
 from clpg.service.api import compare, data, runs
 from clpg.service.db import create_schema, make_engine
+
+class SPAStaticFiles(StaticFiles):
+    """Serve the built web app; unknown paths fall back to index.html for client-side routes."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as e:
+            if e.status_code != 404 or path.startswith("api/"):
+                raise
+            return await super().get_response("index.html", scope)
+
 
 REQS = Counter("clpg_http_requests_total", "HTTP requests", ["method", "route", "status"])
 LAT = Histogram("clpg_http_request_seconds", "HTTP latency", ["method", "route"])
@@ -66,5 +80,5 @@ def create_app(
     app.include_router(compare.router)
     app.include_router(data.router)
     if web_dist and web_dist.is_dir():
-        app.mount("/", StaticFiles(directory=web_dist, html=True), name="web")
+        app.mount("/", SPAStaticFiles(directory=web_dist, html=True), name="web")
     return app

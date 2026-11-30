@@ -73,6 +73,8 @@ class RunOut(BaseModel):
     finished_at: datetime | None
     error: str | None
     attempts: int
+    accuracy: float | None = None
+    primary_accuracy: float | None = None
 
 
 class RunDetail(RunOut):
@@ -141,7 +143,7 @@ class SuiteDelta(BaseModel):
     acc_a: float
     acc_b: float
     delta: float
-    ci95: tuple[float, float]
+    ci95: list[float]
     mcnemar_p: float
     fixed: int
     broken: int

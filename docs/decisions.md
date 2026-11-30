@@ -45,3 +45,18 @@ the prompt cannot reveal. After stratification the top 8 tools are 22% of `fc_va
 
 **When.** Before any held-out suite was evaluated by any model, and before any training run.
 Model selection is redone on the new `fc_val`.
+
+## 2026-11-30: base model selected
+
+Validation baselines on the stratified split (job 12227012, git c050725, H200, greedy):
+
+| Model | fc_val | native format | gsm8k_val |
+|---|---|---|---|
+| Qwen2.5-0.5B-Instruct | 75.4% | 98.8% | 68.2% |
+| Qwen2.5-1.5B-Instruct | 82.4% | 99.4% | 87.2% |
+| Qwen3-0.6B (non-thinking) | 69.6% | 92.4% | 71.0% |
+| Qwen3-1.7B (non-thinking) | 74.8% | 92.0% | 87.8% |
+
+Only Qwen3-0.6B is below 70% on `fc_val`, and it emits the native format on 92.4% of samples,
+so by the rule above it is the base model. No tie-break was needed. Held-out suites are
+evaluated for this model only from here on.

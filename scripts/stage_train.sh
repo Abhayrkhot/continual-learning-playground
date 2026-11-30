@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Train one GRPO run, select its checkpoint on validation, evaluate it on the held-out suites.
+#   sbatch --partition=gpu --gres=gpu:h200:1 --time=08:00:00 slurm/gpu.sbatch \
+#     bash scripts/stage_train.sh configs/grpo/r1_toolcall.toml <seed> [extra train args]
+# Each step runs in its own process so the GPU is fully released between them.
+set -euo pipefail
+config=$1; seed=$2; shift 2
+name=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['name'])" "$config")
+model=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['model'])" "$config")
+run=$name-s$seed
+dir=$CLPG_ROOT/train/$run
+export_dir=$CLPG_RESULTS/train/$run
+mkdir -p "$export_dir"
+if [ ! -f "$dir/checkpoints/final/adapter_config.json" ]; then
+  python3 -m clpg.cli train grpo --config "$config" --out "$dir" --data-dir "$CLPG_ROOT/data" \
+    --seed "$seed" "$@"
+fi
+cp "$dir"/{config.json,data.json,metrics.jsonl} "$export_dir/"
+gzip -c "$dir/rollouts.jsonl" > "$export_dir/rollouts.jsonl.gz"
+[ "${SKIP_EVAL:-0}" = 1 ] && exit 0
+python3 -m clpg.cli eval checkpoints --model "$model" --run-dir "$dir" --data-dir "$CLPG_ROOT/data"
+cp "$dir/selection.json" "$export_dir/"
+best=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['best']['adapter'])" "$dir/selection.json")
+python3 -m clpg.cli eval offline --model "$model" --suites heldout --adapter "$best" \
+  --run-id "heldout-$run-$CLPG_GIT_SHA" --data-dir "$CLPG_ROOT/data" --out "$CLPG_RESULTS/runs"

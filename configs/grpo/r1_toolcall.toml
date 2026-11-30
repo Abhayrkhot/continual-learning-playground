@@ -1,0 +1,25 @@
+# Round 1: tool calling. GRPO + LoRA, binary task reward, TRL 1.19 defaults for the loss
+# (DAPO token-level normalization, group-scaled advantages, no KL term).
+name = "r1-toolcall"
+model = "qwen3-0.6b"
+train_files = { "train/fc_train.jsonl" = 1.0 }
+n_prompts = 12800
+max_prompt_tokens = 3072
+lora_r = 32
+lora_alpha = 64
+lora_dropout = 0.05
+learning_rate = 2e-5
+warmup_steps = 10
+lr_scheduler = "constant_with_warmup"
+max_steps = 400
+prompts_per_step = 32
+num_generations = 8
+micro_batch = 16
+beta = 0.0
+loss_type = "dapo"
+scale_rewards = "group"
+temperature = 1.0
+max_completion_length = 512
+reward = "binary"
+save_steps = 50
+vllm_gpu_memory_utilization = 0.35

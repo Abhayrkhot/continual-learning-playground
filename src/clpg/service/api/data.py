@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import orjson
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
@@ -267,23 +267,31 @@ async def reward_distributions(
     engine: Engine,
     windows: Annotated[int, Query(ge=1, le=50)] = 8,
     bins: Annotated[int, Query(ge=2, le=100)] = 20,
+    level: Annotated[Literal["sample", "group"], Query()] = "group",
 ) -> list[RewardHistogram]:
-    """Reward histograms over equal step windows (how the reward distribution moves)."""
+    """Reward histograms over equal step windows (how the reward distribution moves).
+
+    ``level=group`` averages the logged rollouts of each (step, prompt) first: with binary
+    rewards that is the prompt's success rate, whose spread is what drives GRPO advantages."""
     await get_run_or_404(engine, run_id)
+    r = training_rollouts.c
+    if level == "group":
+        q = (
+            select(r.step, func.avg(r.reward))
+            .where(r.run_id == run_id)
+            .group_by(r.step, r.sample_id)
+            .order_by(r.step)
+        )
+    else:
+        q = select(r.step, r.reward).where(r.run_id == run_id).order_by(r.step)
     async with engine.connect() as conn:
-        rows = (
-            await conn.execute(
-                select(training_rollouts.c.step, training_rollouts.c.reward)
-                .where(training_rollouts.c.run_id == run_id)
-                .order_by(training_rollouts.c.step)
-            )
-        ).all()
+        rows = (await conn.execute(q)).all()
     if not rows:
         return []
     import numpy as np
 
-    steps = np.array([r[0] for r in rows])
-    rewards = np.array([r[1] for r in rows], dtype=float)
+    steps = np.array([row[0] for row in rows])
+    rewards = np.array([float(row[1]) for row in rows], dtype=float)
     lo, hi = float(rewards.min()), float(rewards.max())
     if hi <= lo:
         hi = lo + 1.0
