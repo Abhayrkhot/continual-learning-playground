@@ -7,7 +7,7 @@ set -euo pipefail
 config=$1; seed=$2; shift 2
 name=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['name'])" "$config")
 model=$(python3 -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['model'])" "$config")
-run=$name-s$seed
+run=$name-s$seed${RUN_SUFFIX:-}
 dir=$CLPG_ROOT/train/$run
 export_dir=$CLPG_RESULTS/train/$run
 mkdir -p "$export_dir"

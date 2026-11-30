@@ -10,15 +10,16 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.types import Scope
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Scope
 
 from clpg import __version__
 from clpg.config import Settings, get_settings
 from clpg.service.api import compare, data, runs
 from clpg.service.db import create_schema, make_engine
+
 
 class SPAStaticFiles(StaticFiles):
     """Serve the built web app; unknown paths fall back to index.html for client-side routes."""
