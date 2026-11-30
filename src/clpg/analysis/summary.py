@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from clpg.analysis.stats import wilson
+from clpg.scoring import SCORER_VERSION
 
 # The pre-registered primary metric (docs/decisions.md): tool-calling accuracy on held-out
 # samples, micro-averaged over the unseen-tool APIGen split and BFCL AST.
@@ -48,6 +49,7 @@ def summarize(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
         if r.get("category"):
             by_cat[f"{r['suite']}/{r['category']}"].append(r)
     out: dict[str, Any] = {
+        "scorer_version": SCORER_VERSION,
         "overall": _block(recs),
         "suites": {k: _block(v) for k, v in sorted(by_suite.items())},
         "categories": {k: _block(v) for k, v in sorted(by_cat.items())},

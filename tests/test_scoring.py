@@ -249,3 +249,36 @@ def test_stats() -> None:
     assert lo <= mean <= hi
     assert mcnemar_exact(a, a) == 1.0
     assert mcnemar_exact([False] * 20, [True] * 20) < 1e-5
+
+
+def test_bfcl_nested_float_list_is_strict() -> None:
+    """BFCL accepts an int for a float argument, but not ints inside a float array."""
+    from clpg.scoring.toolcall import score_calls
+
+    tools = [
+        ToolSpec(
+            name="avg",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "xs": {"type": "array", "items": {"type": "float"}},
+                    "w": {"type": "float"},
+                },
+                "required": ["xs"],
+            },
+        )
+    ]
+    ref = {"calls": [{"avg": {"xs": [[1.0, 3.0]], "w": ["", 2.0]}}], "order_sensitive": False}
+
+    def ok(args: dict[str, Any], variables: bool) -> bool:
+        return score_calls(
+            [ToolCall(name="avg", arguments=args)], ref, tools, variables=variables
+        ).correct
+
+    assert ok({"xs": [1.0, 3.0], "w": 2}, True)  # top-level int for float: fine
+    assert not ok({"xs": [1, 3]}, True)  # BFCL suites: ints inside a float list fail
+    assert ok({"xs": [1, 3]}, False)  # APIGen: numbers are numbers
+    optional = {"calls": [{"avg": {"xs": ["", [1.0, 3.0]]}}], "order_sensitive": False}
+    assert score_calls(
+        [ToolCall(name="avg", arguments={"xs": [1, 3]})], optional, tools, variables=True
+    ).correct  # BFCL quirk: a non-list acceptable value first skips the nested check

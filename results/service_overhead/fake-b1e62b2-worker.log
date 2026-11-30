@@ -1,0 +1,24 @@
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.autogenerate.schemas
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.autogenerate.tables
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.autogenerate.types
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.autogenerate.constraints
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.autogenerate.defaults
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.autogenerate.comments
+2026-11-30 19:31:37,726 alembic.runtime.plugins setup plugin alembic.ext.checkconstraint_byname
+2026-11-30 19:31:37,775 alembic.runtime.migration Context impl PostgresqlImpl.
+2026-11-30 19:31:37,776 alembic.runtime.migration Will assume transactional DDL.
+2026-11-30 19:31:37,811 clpg.worker worker llm-server:58:513c20 started
+2026-11-30 19:31:37,844 clpg.worker run 92e7712e-f734-4be3-8b51-6181ca77c825: 64 pending samples (attempt 1)
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+2026-11-30 19:31:39,288 httpx2 HTTP Request: GET https://huggingface.co/api/models/Qwen/Qwen3-0.6B "HTTP/1.1 200 OK"
+2026-11-30 19:31:39,342 httpx2 HTTP Request: GET https://huggingface.co/api/models/Qwen/Qwen3-0.6B/tree/main/additional_chat_templates?recursive=false&expand=false "HTTP/1.1 404 Not Found"
+2026-11-30 19:31:39,416 httpx2 HTTP Request: GET https://huggingface.co/api/models/Qwen/Qwen3-0.6B/tree/main?recursive=true&expand=false "HTTP/1.1 200 OK"
+2026-11-30 19:31:39,782 httpx2 HTTP Request: GET https://huggingface.co/api/models/Qwen/Qwen3-0.6B "HTTP/1.1 200 OK"
+2026-11-30 19:31:43,618 clpg.worker run 48e19bed-ff1b-49fb-bb07-082090d0b1e4: 1000 pending samples (attempt 1)
+2026-11-30 19:32:45,761 clpg.worker run d5dd195a-0834-4973-9269-c3ec76a846e8: 1000 pending samples (attempt 1)
+2026-11-30 19:33:03,483 clpg.worker run 31b81b72-f5cf-4700-9c2a-5463a6084055: 1000 pending samples (attempt 1)
+2026-11-30 19:33:14,226 clpg.worker run d8fcbd64-3261-4d3a-bc37-eadd09832509: 1000 pending samples (attempt 1)
+2026-11-30 19:33:22,309 clpg.worker run b6271f8c-56bd-4f11-9156-25d675b421a1: 1000 pending samples (attempt 1)
+2026-11-30 19:33:29,053 clpg.worker run 276a8bf3-02ac-4531-bcb3-5a37f6069269: 1000 pending samples (attempt 1)
+2026-11-30 19:33:35,631 clpg.worker run f6f549c1-1295-4b81-a9be-89e2e5cf00a7: 5910 pending samples (attempt 1)
+2026-11-30 19:34:05,047 clpg.worker run 64d81668-a3cb-483c-837b-2a41467efa31: 5910 pending samples (attempt 1)

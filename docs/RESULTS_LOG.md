@@ -28,6 +28,14 @@ Slurm jobs; git ids are the commit each job ran (`GIT_SHA` next to the code on s
   disagreements were BFCL quirks (a ground truth whose function name differs from its own
   function doc; `""` silently matching `[]` in BFCL's list checker). Both mirrored on BFCL
   suites: 100%.
+- **BFCL parity on real model outputs** (git after b1e62b2): base and both round-1 seeds on
+  `bfcl_ast`, 7,032 decodable outputs. First pass 99.8%: every disagreement was an int inside a
+  float array (`[12, 15]` for `array<float>`), which bfcl-eval rejects although it accepts an
+  int for a top-level float. Mirrored on BFCL suites (scorer version 2), a synthetic mutation
+  added for it: 100% on both synthetic (21,686) and real outputs. Stored runs re-scored with
+  `clpg eval rescore` (4 to 5 outcomes per run, all `bfcl_ast`): base primary 64.17% to 64.08%,
+  round 1 seeds 74.30% / 74.58% to 74.19% / 74.47%. Validation suites are not BFCL, so
+  checkpoint selections are unaffected.
 
 ## Baselines
 

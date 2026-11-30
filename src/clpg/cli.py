@@ -74,6 +74,23 @@ def eval_offline(
     )
 
 
+@eval_app.command("rescore")
+def eval_rescore(
+    run_dirs: Annotated[list[Path], typer.Argument(help="Offline run directories")],
+    data_dir: Annotated[Path, typer.Option()] = Path("data"),
+) -> None:
+    """Re-score stored completions with the current scorer (no model), in place."""
+    from clpg.inference.offline import rescore_run
+
+    for d in run_dirs:
+        s = rescore_run(d, data_dir)
+        r = s["run"].get("rescored") or {}
+        typer.echo(
+            f"{d.name}: scorer v{s['scorer_version']}, {r.get('changed_outcomes', 0)} outcomes "
+            f"changed, primary {s.get('primary', {}).get('accuracy', float('nan')):.4f}"
+        )
+
+
 @eval_app.command("checkpoints")
 def eval_checkpoints(
     model: Annotated[str, typer.Option()],

@@ -152,7 +152,14 @@ def sec_headline() -> str:
         return PENDING
     sys.path.insert(0, str(ROOT / "src"))
     from clpg.analysis.stats import paired_bootstrap
+    from clpg.scoring import SCORER_VERSION
 
+    every = [base[-1]] + [t for prefix, _ in RECIPES for t in _seed_runs(prefix)]
+    stale = [
+        r.name for r in every if load(r / "summary.json").get("scorer_version", 1) != SCORER_VERSION
+    ]
+    if stale:
+        raise SystemExit(f"scored with an older scorer, run `clpg eval rescore` first: {stale}")
     base_rec = records(base[-1])
     suite_ids: dict[str, list[str]] = {}
     with gzip.open(base[-1] / "samples.jsonl.gz", "rt") as f:

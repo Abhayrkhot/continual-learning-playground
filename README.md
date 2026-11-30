@@ -26,9 +26,9 @@ amendment in [docs/decisions.md](docs/decisions.md).
 <!-- gen:headline -->
 | Suite | Base | Round 1 | Round 1 change (95% CI) | Round 1b | Round 1b change (95% CI) |
 |---|---|---|---|---|---|
-| **primary** | 64.2% | 74.4% ± 0.2 | +10.3 (+9.5 to +11.0) | _pending_ | - |
+| **primary** | 64.1% | 74.3% ± 0.2 | +10.3 (+9.5 to +11.0) | _pending_ | - |
 | `fc_unseen` | 69.5% | 81.0% ± 0.2 | +11.5 (+10.4 to +12.6) | _pending_ | - |
-| `bfcl_ast` | 59.6% | 68.9% ± 0.5 | +9.2 (+8.2 to +10.3) | _pending_ | - |
+| `bfcl_ast` | 59.5% | 68.7% ± 0.5 | +9.2 (+8.1 to +10.3) | _pending_ | - |
 | `bfcl_irrelevance` | 88.8% | 1.2% ± 1.8 | -87.5 (-90.4 to -84.4) | _pending_ | - |
 | `gsm8k_test` | 64.7% | 62.8% ± 0.2 | -1.9 (-3.5 to -0.3) | _pending_ | - |
 
@@ -111,7 +111,7 @@ normalized strings, order-insensitive parallel calls. Every failure gets a root 
 what the playground groups and filters by.
 
 <!-- gen:parity -->
-Our checker and the official `bfcl-eval` 2026.3.23 checker agree on **100.00%** of 21,678 synthetic outputs (reference answers plus mutations that should pass or fail: reformatted strings, ints for floats, dropped, retyped and extra arguments, renamed functions, missing and duplicated calls).
+Our checker and the official `bfcl-eval` 2026.3.23 checker agree on **100.00%** of 21,686 synthetic outputs (reference answers plus mutations that should pass or fail: reformatted strings, ints for floats, dropped, retyped and extra arguments, renamed functions, missing and duplicated calls), and on **100.00%** of 7,032 real model outputs.
 <!-- /gen:parity -->
 
 The same parser and checker produce the GRPO reward, the offline evaluator's scores and the

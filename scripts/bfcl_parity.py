@@ -145,6 +145,19 @@ def mutate(sample: Sample, rng: random.Random) -> list[tuple[str, list[dict[str,
     o = copy.deepcopy(full)
     if (p := pick(o)) is not None:
         _, _, args = p
+        flists = [
+            k
+            for k, v in args.items()
+            if isinstance(v, list) and v and all(type(x) is float and x.is_integer() for x in v)
+        ]
+        if flists:
+            k = rng.choice(flists)
+            args[k] = [int(x) for x in args[k]]
+            out.append(("int_items_in_float_list", o))
+
+    o = copy.deepcopy(full)
+    if (p := pick(o)) is not None:
+        _, _, args = p
         args["zz_extra"] = 1
         out.append(("extra_arg", o))
 

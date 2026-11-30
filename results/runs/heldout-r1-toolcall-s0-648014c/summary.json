@@ -1,20 +1,21 @@
 {
+  "scorer_version": 2,
   "overall": {
     "n": 5910,
-    "correct": 4060,
-    "accuracy": 0.6869712351945855,
+    "correct": 4055,
+    "accuracy": 0.6861252115059222,
     "ci95": [
-      0.6750301040720672,
-      0.6986694552803512
+      0.6741759649438651,
+      0.6978326461761893
     ],
     "failures": {
-      "wrong_arg_value": 778,
+      "wrong_arg_value": 774,
       "wrong_answer": 478,
       "unexpected_call": 238,
       "missing_required_arg": 147,
       "wrong_function": 78,
+      "wrong_arg_type": 43,
       "wrong_count": 39,
-      "wrong_arg_type": 34,
       "unexpected_arg": 20,
       "truncated": 16,
       "parse_error": 12,
@@ -27,21 +28,21 @@
   "suites": {
     "bfcl_ast": {
       "n": 2351,
-      "correct": 1610,
-      "accuracy": 0.6848149723521906,
+      "correct": 1605,
+      "accuracy": 0.6826882177796683,
       "ci95": [
-        0.6657462201551119,
-        0.7032807241625016
+        0.663589050885139,
+        0.7011913233022373
       ],
       "failures": {
-        "wrong_arg_value": 508,
+        "wrong_arg_value": 504,
         "missing_required_arg": 108,
         "wrong_function": 67,
         "wrong_count": 29,
+        "wrong_arg_type": 11,
         "unexpected_arg": 11,
         "hallucinated_function": 9,
-        "parse_error": 7,
-        "wrong_arg_type": 2
+        "parse_error": 7
       },
       "mean_completion_tokens": 52.841344108889835,
       "truncated": 0,
@@ -162,16 +163,17 @@
     },
     "bfcl_ast/live_simple": {
       "n": 258,
-      "correct": 174,
-      "accuracy": 0.6744186046511628,
+      "correct": 173,
+      "accuracy": 0.6705426356589147,
       "ci95": [
-        0.6150434190009278,
-        0.7286758372211547
+        0.6110544705738307,
+        0.7250265799544279
       ],
       "failures": {
         "wrong_arg_value": 69,
         "missing_required_arg": 11,
         "hallucinated_function": 3,
+        "wrong_arg_type": 1,
         "parse_error": 1
       },
       "mean_completion_tokens": 44.51162790697674,
@@ -187,11 +189,12 @@
         0.9055349202307972
       ],
       "failures": {
-        "wrong_arg_value": 15,
+        "wrong_arg_value": 14,
         "missing_required_arg": 5,
         "wrong_count": 4,
         "hallucinated_function": 2,
-        "wrong_function": 1
+        "wrong_function": 1,
+        "wrong_arg_type": 1
       },
       "mean_completion_tokens": 38.17,
       "truncated": 0,
@@ -206,8 +209,9 @@
         0.7776320715736488
       ],
       "failures": {
-        "wrong_arg_value": 47,
+        "wrong_arg_value": 45,
         "wrong_count": 8,
+        "wrong_arg_type": 2,
         "missing_required_arg": 1
       },
       "mean_completion_tokens": 97.755,
@@ -236,15 +240,16 @@
     },
     "bfcl_ast/simple": {
       "n": 400,
-      "correct": 350,
-      "accuracy": 0.875,
+      "correct": 346,
+      "accuracy": 0.865,
       "ci95": [
-        0.8389801748486139,
-        0.9038853447016257
+        0.8280182729276188,
+        0.8950374994346143
       ],
       "failures": {
-        "wrong_arg_value": 35,
-        "missing_required_arg": 15
+        "wrong_arg_value": 34,
+        "missing_required_arg": 15,
+        "wrong_arg_type": 5
       },
       "mean_completion_tokens": 38.22,
       "truncated": 0,
@@ -313,18 +318,18 @@
       "bfcl_ast"
     ],
     "n": 4351,
-    "correct": 3233,
-    "accuracy": 0.7430475752700528,
+    "correct": 3228,
+    "accuracy": 0.7418984141576649,
     "ci95": [
-      0.7298534971459772,
-      0.7558128471821378
+      0.7286864428399252,
+      0.7546836067159529
     ],
     "failures": {
-      "wrong_arg_value": 778,
+      "wrong_arg_value": 774,
       "missing_required_arg": 147,
       "wrong_function": 78,
+      "wrong_arg_type": 43,
       "wrong_count": 39,
-      "wrong_arg_type": 34,
       "unexpected_arg": 20,
       "parse_error": 11,
       "hallucinated_function": 10,
@@ -355,6 +360,11 @@
     "n_samples": 5910,
     "generate_seconds": 29.988156568259,
     "score_seconds": 1.3564864471554756,
-    "completion_tokens": 572286
+    "completion_tokens": 572286,
+    "rescored": {
+      "from_scorer_version": 1,
+      "changed_outcomes": 5,
+      "git_sha": "unknown"
+    }
   }
 }

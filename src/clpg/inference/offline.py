@@ -60,6 +60,53 @@ def score_record(sample: Sample, text: str, finish_reason: str | None) -> dict[s
     }
 
 
+def _suite_file(data_dir: Path, suite: str) -> Path:
+    for sub in ("suites", "val", "train"):
+        if (f := data_dir / sub / f"{suite}.jsonl").exists():
+            return f
+    raise FileNotFoundError(f"no data file for suite {suite!r} under {data_dir}")
+
+
+def rescore_run(run_dir: Path, data_dir: Path) -> dict[str, Any]:
+    """Score a finished run's stored completions again with the current scorer (no model), so
+    runs scored under different scorer versions become comparable. Rewrites samples.jsonl.gz
+    and summary.json in place, keeping the generation metadata and recording the change under
+    ``run.rescored``."""
+    from clpg.scoring import SCORER_VERSION
+
+    with gzip.open(run_dir / "samples.jsonl.gz", "rt") as f:
+        old = [json.loads(line) for line in f]
+    by_id: dict[str, Sample] = {}
+    for suite in sorted({r["suite"] for r in old}):
+        by_id.update({s.id: s for s in read_jsonl(_suite_file(data_dir, suite))})
+    new = []
+    for r in old:
+        rec = score_record(by_id[r["id"]], r["completion"], r.get("finish_reason"))
+        for k in ("prompt_tokens", "completion_tokens"):
+            if k in r:
+                rec[k] = r[k]
+        new.append(rec)
+    prev = json.loads((run_dir / "summary.json").read_text())
+    summary = summarize(new)
+    summary["run"] = {
+        **prev.get("run", {}),
+        "rescored": {
+            "from_scorer_version": prev.get("scorer_version", 1),
+            "changed_outcomes": sum(
+                a["correct"] != b["correct"] for a, b in zip(old, new, strict=True)
+            ),
+            "git_sha": os.environ.get("CLPG_GIT_SHA", "unknown"),
+        },
+    }
+    if prev.get("scorer_version", 1) == SCORER_VERSION:
+        summary["run"]["rescored"] = prev.get("run", {}).get("rescored")
+    with gzip.open(run_dir / "samples.jsonl.gz", "wt") as f:
+        for r in new:
+            f.write(json.dumps(r) + "\n")
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
 class OfflineEvaluator:
     """One vLLM engine; evaluates the base model and any number of LoRA adapters (hot-swapped)."""
 

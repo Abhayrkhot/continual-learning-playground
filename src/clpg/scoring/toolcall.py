@@ -14,11 +14,19 @@ Rules (from BFCL's ``ast_checker``):
 Where BFCL stops at the first error, this checker also returns *what* went wrong (the
 ``Failure``), which is what the triage view and the playground group by.
 
-``variables=True`` reproduces one more BFCL rule, used only on BFCL suites so our numbers are
-comparable with the official scorer: when an answer's acceptable values have a different type
-than the schema (BFCL's way of writing a variable such as ``"data['sales']"`` for an array), a
-value of the answer's type is accepted and compared exactly. APIGen data is scored with strict
-schema types instead, and answers that contradict their schema are dropped at build time.
+``variables=True`` reproduces BFCL's remaining type rules, used only on BFCL suites so our
+numbers are comparable with the official scorer:
+
+* when an answer's acceptable values have a different type than the schema (BFCL's way of
+  writing a variable such as ``"data['sales']"`` for an array), a value of the answer's type is
+  accepted and compared exactly;
+* list items are type-checked one level deep and strictly: an ``int`` is accepted for a
+  ``float`` argument but not inside a ``float`` array (``[1, 3]`` fails where ``[1.0, 3.0]`` is
+  expected), unless an acceptable value before the first matching list is not a list at all
+  (BFCL then passes the check). Found by the parity run on real model outputs.
+
+APIGen data is scored with strict schema types instead, and answers that contradict their
+schema are dropped at build time.
 """
 
 from __future__ import annotations
@@ -80,6 +88,23 @@ _PY_TYPES: dict[str, type] = {
     "object": dict,
     "dict": dict,
 }
+
+
+def _bfcl_nested_ok(value: list[Any], items: JSON | None, acceptable: list[Any]) -> bool:
+    """BFCL's nested type check for a list argument (``type_checker`` with a nested type): one
+    level deep, against each acceptable value in order; a non-list acceptable value passes."""
+    nested = _PY_TYPES.get(str(items.get("type"))) if items else None
+    if nested is None:
+        return True
+    for cand in acceptable:
+        if not isinstance(cand, list):
+            return True
+        cand_type = _answer_type(cand)
+        if all(
+            type(v) is nested or (cand_type is not None and type(v) is cand_type) for v in value
+        ):
+            return True
+    return False
 
 
 def _answer_type(acceptable: list[Any]) -> type | None:
@@ -181,9 +206,12 @@ def check_call(
                 typ = "string"  # BFCL maps "any" to str and relies on the variable rule
             ans_type = _answer_type(exp_args[arg])
             is_variable = ans_type is not None and ans_type is not _PY_TYPES.get(str(typ))
-            type_ok = _type_ok(value, typ, items) or (
-                ans_type is not None and type(value) is ans_type
-            )
+            if typ in ("array", "tuple") and type(value) is list:
+                type_ok = _bfcl_nested_ok(value, items, exp_args[arg])
+            else:
+                type_ok = _type_ok(value, typ, items) or (
+                    ans_type is not None and type(value) is ans_type
+                )
         else:
             type_ok = _type_ok(value, typ, items)
         if not type_ok:
