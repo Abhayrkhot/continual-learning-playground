@@ -38,7 +38,7 @@ lora_args=()
 if [ -n "$adapter" ]; then lora_args=(--enable-lora --max-lora-rank 64 --lora-modules "tuned=$adapter"); served=tuned; fi
 setsid bash -c "$(declare -f in_image); in_image python3 -m vllm.entrypoints.openai.api_server --model $hf_id \
   --port $vllm_port --max-model-len 8192 --gpu-memory-utilization 0.85 --enable-prefix-caching \
-  --disable-log-requests ${lora_args[*]}" > "$tmp/vllm.log" 2>&1 &
+  ${lora_args[*]}" > "$tmp/vllm.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 300); do curl -sf "http://127.0.0.1:$vllm_port/health" >/dev/null && break; sleep 2; done
 curl -sf "http://127.0.0.1:$vllm_port/health" >/dev/null || { tail -50 "$tmp/vllm.log"; exit 1; }
