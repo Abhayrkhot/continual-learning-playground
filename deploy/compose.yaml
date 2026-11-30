@@ -1,0 +1,38 @@
+# Local stack:  docker compose -f deploy/compose.yaml up --build
+# then load samples:  clpg service load data/suites/*.jsonl data/val/*.jsonl
+name: clpg
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: clpg
+      POSTGRES_PASSWORD: clpg
+      POSTGRES_DB: clpg
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clpg -d clpg"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    build: { context: .., dockerfile: docker/app.Dockerfile }
+    environment:
+      CLPG_DATABASE_URL: postgresql+asyncpg://clpg:clpg@db:5432/clpg
+    ports: ["8000:8000"]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  worker:
+    build: { context: .., dockerfile: docker/app.Dockerfile }
+    command: ["clpg", "service", "worker", "--metrics-port", "9464"]
+    environment:
+      CLPG_DATABASE_URL: postgresql+asyncpg://clpg:clpg@db:5432/clpg
+      CLPG_WORKER_CONCURRENCY: "256"
+    depends_on: { api: { condition: service_healthy } }
+    deploy: { replicas: 2 }
+    stop_grace_period: 30s
+volumes:
+  pgdata:

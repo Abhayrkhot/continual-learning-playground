@@ -27,7 +27,7 @@ from typing import Any
 
 import orjson
 from prometheus_client import Counter, Gauge, Histogram
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -131,12 +131,27 @@ class Worker:
             q = q.where(
                 samples.c.id.in_(select(traces.c.sample_id).where(traces.c.run_id == run_id))
             )
-        q = q.order_by(samples.c.id)
+        limit = cfg.get("sample_limit")
+        if limit:
+            # A deterministic mixed subset across suites (hash order), the same for every run
+            # with the same limit, so limited runs stay comparable sample by sample.
+            # On resume the finished rows are all inside that subset, so the rest of it is the
+            # next (limit - done) pending rows in the same order.
+            remaining = max(0, int(limit) - await self._done_count(run_id))
+            q = q.order_by(func.md5(samples.c.id)).limit(remaining)
+        else:
+            q = q.order_by(samples.c.id)
         async with self.engine.connect() as conn:
             rows = (await conn.execute(q)).scalars().all()
-        out = [Sample.model_validate(r) for r in rows]
-        limit = cfg.get("sample_limit")
-        return out[:limit] if limit else out
+        return [Sample.model_validate(r) for r in rows]
+
+    async def _done_count(self, run_id: uuid.UUID) -> int:
+        async with self.engine.connect() as conn:
+            return int(
+                (
+                    await conn.execute(select(func.count()).where(results.c.run_id == run_id))
+                ).scalar_one()
+            )
 
     async def _backend(self, run_id: uuid.UUID, cfg: dict[str, Any], concurrency: int) -> Backend:
         bcfg = cfg.get("backend", {})

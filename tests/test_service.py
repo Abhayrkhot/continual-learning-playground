@@ -376,3 +376,26 @@ async def test_mock_backend_is_deterministic() -> None:
     a = await MockBackend({"accuracy": 0.5, "latency_ms": 0, "salt": "q"}).generate(s, 10)
     b = await MockBackend({"accuracy": 0.5, "latency_ms": 0, "salt": "q"}).generate(s, 10)
     assert a.text == b.text
+
+
+async def test_sample_limit_is_mixed_and_stable(
+    client: httpx.AsyncClient, db: AsyncEngine, scoring_pool: Any
+) -> None:
+    await upload_fixture(client)
+    ids = []
+    for name in ("lim-a", "lim-b"):
+        r = await client.post(
+            "/api/runs",
+            json={
+                "name": name,
+                "suites": ["fc_unseen", "gsm8k_test"],
+                "sample_limit": 30,
+                "backend": {"kind": "mock", "latency_ms": 1},
+            },
+        )
+        assert r.json()["n_total"] == 30
+        await worker(db, scoring_pool).run_once()
+        rows = (await client.get(f"/api/runs/{r.json()['id']}/results")).json()["items"]
+        ids.append({x["sample_id"] for x in rows})
+        assert {x["suite"] for x in rows} == {"fc_unseen", "gsm8k_test"}
+    assert ids[0] == ids[1] and len(ids[0]) == 30

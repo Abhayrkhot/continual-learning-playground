@@ -292,10 +292,16 @@ async def reward_distributions(
 
     steps = np.array([row[0] for row in rows])
     rewards = np.array([float(row[1]) for row in rows], dtype=float)
-    lo, hi = float(rewards.min()), float(rewards.max())
-    if hi <= lo:
-        hi = lo + 1.0
-    edges = np.linspace(lo, hi, bins + 1)
+    if level == "group":
+        # Bins centered on 0, 1/(bins-1), ..., 1: with binary rewards and bins = G + 1 each bin
+        # is "k of G rollouts succeeded".
+        half = 0.5 / (bins - 1)
+        edges = np.linspace(-half, 1 + half, bins + 1)
+    else:
+        lo, hi = float(rewards.min()), float(rewards.max())
+        if hi <= lo:
+            hi = lo + 1.0
+        edges = np.linspace(lo, hi, bins + 1)
     bounds = np.linspace(steps.min(), steps.max() + 1, windows + 1)
     out = []
     for w in range(windows):

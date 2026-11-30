@@ -104,9 +104,8 @@ function failureMixOption(points: MetricPoint[]): ChartOption | null {
 
 function rewardHeatmap(hists: RewardHistogram[]): ChartOption {
   const edges = hists[0]?.edges ?? [];
-  const labels = edges
-    .slice(0, -1)
-    .map((e, i) => `${(e * 100).toFixed(0)}-${((edges[i + 1] ?? e) * 100).toFixed(0)}%`);
+  const k = edges.length - 2; // group-level bins are centered on 0/k ... k/k
+  const labels = edges.slice(0, -1).map((_, i) => `${i}/${k}`);
   const windows = hists.map((h) => `${h.step_start}-${h.step_end}`);
   const data: number[][] = [];
   hists.forEach((h, wi) => {
@@ -117,11 +116,11 @@ function rewardHeatmap(hists: RewardHistogram[]): ChartOption {
   return {
     tooltip: {
       formatter: (p: { value: number[] }) =>
-        `steps ${windows[p.value[0] ?? 0]}<br/>success ${labels[p.value[1] ?? 0]}: ${pct(p.value[2] ?? 0)} of prompts`,
+        `steps ${windows[p.value[0] ?? 0]}<br/>${labels[p.value[1] ?? 0]} correct: ${pct(p.value[2] ?? 0)} of prompts`,
     },
     grid: { left: 80, right: 70, top: 10, bottom: 40 },
     xAxis: { type: "category", data: windows, name: "steps" },
-    yAxis: { type: "category", data: labels, name: "group success" },
+    yAxis: { type: "category", data: labels, name: "rollouts correct" },
     visualMap: {
       min: 0,
       max: Math.max(0.01, ...data.map((d) => d[2] ?? 0)),

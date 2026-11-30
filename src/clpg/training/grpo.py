@@ -83,7 +83,7 @@ class TrainConfig:
     save_steps: int = 50
     logging_steps: int = 1
     vllm_gpu_memory_utilization: float = 0.35
-    rollout_log_fraction: float = 0.25
+    rollout_log_fraction: float = 0.05  # share of rollouts whose completion text is kept
 
     @classmethod
     def from_toml(cls, path: str | Path, **overrides: Any) -> TrainConfig:
@@ -165,20 +165,18 @@ class TaskReward:
             self.stats["n"] += 1
             self.stats[kind] += 1
             out.append(float(reward))
+            # Every rollout's reward is logged (group-level success distributions need all of
+            # them); the completion text only for a sample, to keep the log small.
+            rec = {
+                "step": self.step,
+                "sample_id": sid,
+                "reward": reward,
+                "correct": res.correct,
+                "failure_kind": None if res.correct else kind,
+            }
             if self.rng.random() < self.log_fraction:
-                self.rollouts.write(
-                    json.dumps(
-                        {
-                            "step": self.step,
-                            "sample_id": sid,
-                            "reward": reward,
-                            "correct": res.correct,
-                            "failure_kind": None if res.correct else kind,
-                            "completion": text[:2000],
-                        }
-                    )
-                    + "\n"
-                )
+                rec["completion"] = text[:2000]
+            self.rollouts.write(json.dumps(rec) + "\n")
         self.rollouts.flush()
         return out
 
