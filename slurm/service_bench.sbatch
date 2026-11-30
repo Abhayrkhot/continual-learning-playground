@@ -52,8 +52,19 @@ setsid bash -c "$(declare -f in_image); in_image python3 -m clpg.cli service wor
 pids+=($!)
 
 label=${adapter:+tuned}; label=${label:-base}
+out=$CLPG_RESULTS/service_bench/$label-$model-$CLPG_GIT_SHA.json
 in_image python3 scripts/service_bench.py --api "http://127.0.0.1:$api_port" \
   --vllm "http://127.0.0.1:$vllm_port" --model "$served" --tokenizer "$hf_id" \
-  --data-dir "$CLPG_ROOT/data" --offline-run "$offline" --label "$label" \
-  --out "$CLPG_RESULTS/service_bench/$label-$model-$CLPG_GIT_SHA.json"
+  --data-dir "$CLPG_ROOT/data" --offline-run "$offline" --label "$label" --out "$out"
 tail -5 "$tmp/worker.log"
+
+# Floor for run-to-run agreement: the offline engine twice on identical input (same batch).
+for p in "${pids[@]}"; do kill -- -"$p" 2>/dev/null || true; done
+sleep 10
+for tag in a b; do
+  in_image python3 -m clpg.cli eval offline --model "$model" --suites heldout \
+    --run-id "repeat-$tag-$label-$model-$CLPG_GIT_SHA" --data-dir "$CLPG_ROOT/data" \
+    --out "$tmp/repeat" ${adapter:+--adapter "$adapter"} > /dev/null
+done
+in_image python3 scripts/compare_runs.py "$tmp/repeat/repeat-a-$label-$model-$CLPG_GIT_SHA" \
+  "$tmp/repeat/repeat-b-$label-$model-$CLPG_GIT_SHA" --merge-into "$out" --key offline_repeat

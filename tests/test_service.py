@@ -88,6 +88,8 @@ async def test_mock_run_end_to_end(
     assert wrong and all(r["failure_kind"] for r in wrong)
     detail = (await client.get(f"/api/runs/{run_id}/results/{wrong[0]['sample_id']}")).json()
     assert detail["completion"] and detail["sample"]["id"] == wrong[0]["sample_id"]
+    export = (await client.get(f"/api/runs/{run_id}/export")).text.strip().splitlines()
+    assert len(export) == 120 and "completion" in json.loads(export[0])
     report = (await client.get(f"/api/runs/{run_id}/failures")).json()
     assert report["n_failed"] == len(wrong)
     assert sum(g["n"] for g in report["groups"]) == len(wrong)

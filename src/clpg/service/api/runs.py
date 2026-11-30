@@ -242,6 +242,27 @@ async def list_results(
     return ResultPage(items=items, next_after=nxt)
 
 
+@router.get("/{run_id}/export", response_class=StreamingResponse)
+async def export_results(run_id: uuid.UUID, engine: Engine) -> StreamingResponse:
+    """Every result row with its completion, as NDJSON (streamed; ordered by sample id)."""
+    await get_run_or_404(engine, run_id)
+    cols = [*ROW_COLS, results.c.completion, results.c.prompt_tokens, results.c.canonical]
+
+    async def stream() -> AsyncIterator[bytes]:
+        async with engine.connect() as conn:
+            res = await conn.stream(
+                select(*cols).where(results.c.run_id == run_id).order_by(results.c.sample_id)
+            )
+            async for row in res.mappings():
+                yield orjson.dumps({str(k): v for k, v in row.items()}) + b"\n"
+
+    return StreamingResponse(
+        stream(),
+        media_type="application/x-ndjson",
+        headers={"Content-Disposition": f'attachment; filename="run-{run_id}.jsonl"'},
+    )
+
+
 @router.get("/{run_id}/results/{sample_id}")
 async def get_result(run_id: uuid.UUID, sample_id: str, engine: Engine) -> ResultDetail:
     async with engine.connect() as conn:

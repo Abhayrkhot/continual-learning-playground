@@ -41,6 +41,8 @@ jobs:
         run: uv run mypy
       - name: Test
         run: uv run pytest -q
+      - name: README numbers match results/
+        run: uv run python scripts/gen_readme.py --check
       - name: OpenAPI schema is current
         run: |
           uv run python scripts/export_openapi.py /tmp/openapi.json

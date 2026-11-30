@@ -1,0 +1,112 @@
+{
+  "label": "base",
+  "model": "Qwen/Qwen3-0.6B",
+  "limit": 1000,
+  "sweep": [
+    {
+      "name": "sweep-c1",
+      "run_id": "785b4921-789f-4fce-826e-5a8bd8b16388",
+      "status": "succeeded",
+      "concurrency": 1,
+      "n": 1000,
+      "errors": 0,
+      "wall_seconds": 157.553356,
+      "client_seconds": 157.95894527435303,
+      "responses_per_second": 6.347056168070453,
+      "latency_ms_p50": 80.4213248193264,
+      "latency_ms_p95": 471.3674942031503,
+      "accuracy": 0.613,
+      "primary": 0.5892617449664429
+    },
+    {
+      "name": "sweep-c8",
+      "run_id": "484a4ebe-d167-4908-aea3-8861e2fa3d23",
+      "status": "succeeded",
+      "concurrency": 8,
+      "n": 1000,
+      "errors": 0,
+      "wall_seconds": 22.414462,
+      "client_seconds": 22.508093118667603,
+      "responses_per_second": 44.61405319476327,
+      "latency_ms_p50": 89.97863484546542,
+      "latency_ms_p95": 527.31724223122,
+      "accuracy": 0.611,
+      "primary": 0.5919463087248322
+    },
+    {
+      "name": "sweep-c32",
+      "run_id": "fdc101b0-a897-4501-8394-3d766c54bb03",
+      "status": "succeeded",
+      "concurrency": 32,
+      "n": 1000,
+      "errors": 0,
+      "wall_seconds": 9.95212,
+      "client_seconds": 10.545023679733276,
+      "responses_per_second": 100.48110352367134,
+      "latency_ms_p50": 140.19751781597733,
+      "latency_ms_p95": 846.2033229880035,
+      "accuracy": 0.61,
+      "primary": 0.5892617449664429
+    },
+    {
+      "name": "sweep-c128",
+      "run_id": "337652e7-bce5-4fec-99d8-a0c523a83917",
+      "status": "succeeded",
+      "concurrency": 128,
+      "n": 1000,
+      "errors": 0,
+      "wall_seconds": 6.181199,
+      "client_seconds": 6.70015811920166,
+      "responses_per_second": 161.78091014380865,
+      "latency_ms_p50": 287.1143310330808,
+      "latency_ms_p95": 1607.8589321114123,
+      "accuracy": 0.61,
+      "primary": 0.5852348993288591
+    },
+    {
+      "name": "sweep-c512",
+      "run_id": "0c6cfe51-3ccb-4a67-817d-ffe35006d49d",
+      "status": "succeeded",
+      "concurrency": 512,
+      "n": 1000,
+      "errors": 0,
+      "wall_seconds": 14.173066,
+      "client_seconds": 14.795217037200928,
+      "responses_per_second": 70.5563637395042,
+      "latency_ms_p50": 782.7583481557667,
+      "latency_ms_p95": 3215.664118062705,
+      "accuracy": 0.605,
+      "primary": 0.5838926174496645
+    }
+  ],
+  "env": {},
+  "full": {
+    "name": "heldout-full",
+    "run_id": "9f34ea96-e624-4acd-8f5a-1a997258c63f",
+    "status": "succeeded",
+    "concurrency": 512,
+    "n": 5910,
+    "errors": 0,
+    "wall_seconds": 74.618153,
+    "client_seconds": 75.22955656051636,
+    "responses_per_second": 79.20324696324231,
+    "latency_ms_p50": 1695.2604847028852,
+    "latency_ms_p95": 6256.575396750122,
+    "accuracy": 0.6382402707275804,
+    "primary": 0.622615490691795
+  },
+  "replay": {
+    "n": 5910,
+    "upload_seconds": 0.23696613311767578,
+    "score_wall_seconds": 3.570645,
+    "responses_per_second": 1655.163142793529,
+    "rejected": 0,
+    "scoring_agreement": 1.0
+  },
+  "parity": {
+    "n": 5910,
+    "outcome_agreement": 0.9238578680203046,
+    "service_accuracy": 0.6382402707275804,
+    "offline_accuracy": 0.6527918781725889
+  }
+}

@@ -1,0 +1,223 @@
+"""Regenerate the measured sections of README.md from results/ (CI runs it with --check).
+
+Each section sits between ``<!-- gen:NAME -->`` and ``<!-- /gen:NAME -->`` markers. A section
+whose results are not in results/ yet says so instead of showing a number.
+
+    python scripts/gen_readme.py          # rewrite README.md
+    python scripts/gen_readme.py --check  # exit 1 if README.md is stale
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import re
+import statistics
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+RES = ROOT / "results"
+HELDOUT_SUITES = ["fc_unseen", "bfcl_ast", "bfcl_irrelevance", "gsm8k_test"]
+PENDING = "_Not measured yet._"
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_text())
+
+
+def pct(x: float | None, d: int = 1) -> str:
+    return "-" if x is None else f"{x * 100:.{d}f}%"
+
+
+def pts(x: float, d: int = 1) -> str:
+    return f"{'+' if x >= 0 else ''}{x * 100:.{d}f}"
+
+
+def table(head: list[str], rows: list[list[str]]) -> str:
+    out = ["| " + " | ".join(head) + " |", "|" + "|".join("---" for _ in head) + "|"]
+    out += ["| " + " | ".join(r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def runs(prefix: str) -> list[Path]:
+    return sorted(p for p in (RES / "runs").glob(f"{prefix}*") if (p / "summary.json").exists())
+
+
+def records(run: Path) -> dict[str, bool]:
+    with gzip.open(run / "samples.jsonl.gz", "rt") as f:
+        return {r["id"]: bool(r["correct"]) for r in map(json.loads, f)}
+
+
+# --- sections ------------------------------------------------------------------------------
+
+
+def sec_data() -> str:
+    m = load(RES / "data_manifest.json")
+    f = {k.split("/")[-1].removesuffix(".jsonl"): v["n"] for k, v in m["files"].items()}
+    ts = m["tool_split"]
+    rows = [
+        [
+            "`fc_unseen`",
+            f"{f['fc_unseen']:,}",
+            f"APIGen, {ts['fc_unseen_called_tools']} tools never seen in training",
+        ],
+        [
+            "`bfcl_ast`",
+            f"{f['bfcl_ast']:,}",
+            "BFCL v3 Python AST (simple, multiple, parallel, live)",
+        ],
+        [
+            "`bfcl_irrelevance`",
+            f"{f['bfcl_irrelevance']:,}",
+            "BFCL v3: no offered tool fits, the right answer is no call",
+        ],
+        [
+            "`gsm8k_test`",
+            f"{f['gsm8k_test']:,}",
+            "GSM8K test (continual round 2, forgetting check)",
+        ],
+    ]
+    total = sum(f[k] for k in HELDOUT_SUITES)
+    dropped = sum(v for k, v in m["dropped"]["apigen"].items() if "answer_rejected" in k)
+    return (
+        table(["Held-out suite", "Samples", "What it measures"], rows)
+        + f"\n\n{total:,} held-out samples in all. Validation (checkpoint selection only): "
+        f"`fc_val` {f['fc_val']} (another {ts['fc_val_called_tools']} unseen tools, disjoint from "
+        f"the test tools) and `gsm8k_val` {f['gsm8k_val']}. Training pools: {f['fc_train']:,} "
+        f"tool-calling and {f['gsm8k_train']:,} math prompts. Tools called in an eval split that "
+        f"appear anywhere in training: {ts['fc_unseen_called_in_train']}. "
+        f"{dropped:,} APIGen rows were dropped because their own answer fails their own schema."
+    )
+
+
+def sec_parity() -> str:
+    p = load(RES / "bfcl_parity.json")
+    src = p["by_source"]
+    syn = [v for k, v in src.items() if k.startswith("synthetic:")]
+    model = {k.removeprefix("model:"): v for k, v in src.items() if k.startswith("model:")}
+    n_syn = sum(v["n"] for v in syn)
+    a_syn = sum(v["agree"] for v in syn) / max(n_syn, 1)
+    text = (
+        f"Our checker and the official `bfcl-eval` {p['bfcl_eval_version']} checker agree on "
+        f"**{pct(a_syn, 2)}** of {n_syn:,} synthetic outputs (reference answers plus mutations "
+        f"that should pass or fail: reformatted strings, ints for floats, dropped, retyped and "
+        f"extra arguments, renamed functions, missing and duplicated calls)"
+    )
+    if model:
+        n_m = sum(v["n"] for v in model.values())
+        a_m = sum(v["agree"] for v in model.values()) / max(n_m, 1)
+        text += f", and on **{pct(a_m, 2)}** of {n_m:,} real model outputs"
+    return text + "."
+
+
+def sec_selection() -> str:
+    rows = []
+    for r in runs("val-base-"):
+        s = load(r / "summary.json")
+        fc, g = s["suites"]["fc_val"], s["suites"]["gsm8k_val"]
+        rows.append(
+            [
+                f"`{s['run']['hf_id']}`",
+                pct(fc["accuracy"]),
+                pct(fc.get("canonical_format")),
+                pct(g["accuracy"]),
+            ]
+        )
+    if not rows:
+        return PENDING
+    return table(["Candidate", "fc_val", "native format", "gsm8k_val"], rows) + (
+        "\n\nRule (fixed before any run, [docs/decisions.md](docs/decisions.md)): the strongest "
+        "candidate below 70% on `fc_val` that uses the native tool-call format at least 80% of "
+        "the time. Only Qwen3-0.6B qualifies."
+    )
+
+
+def _seed_runs(prefix: str) -> list[Path]:
+    return [r for r in runs(prefix) if (r / "samples.jsonl.gz").exists()]
+
+
+def sec_headline() -> str:
+    base = _seed_runs("heldout-base-qwen3-0.6b-")
+    tuned = _seed_runs("heldout-r1-toolcall-s")
+    if not base:
+        return PENDING
+    b = load(base[-1] / "summary.json")
+    head = ["Suite", "Base", "GRPO + LoRA (mean of seeds)", "Change (paired 95% CI)"]
+    if not tuned:
+        rows = [["**primary**", pct(b["primary"]["accuracy"]), "-", "-"]] + [
+            [f"`{k}`", pct(b["suites"][k]["accuracy"]), "-", "-"] for k in HELDOUT_SUITES
+        ]
+        return table(head, rows) + "\n\n_GRPO runs pending._"
+    sys.path.insert(0, str(ROOT / "src"))
+    from clpg.analysis.stats import paired_bootstrap
+
+    base_rec = records(base[-1])
+    sums = [load(t / "summary.json") for t in tuned]
+    recs = [records(t) for t in tuned]
+
+    def row(name: str, ids: list[str], key: str) -> list[str]:
+        accs = [
+            s[key]["accuracy"] if key == "primary" else s["suites"][key]["accuracy"] for s in sums
+        ]
+        a = [base_rec[i] for i in ids]
+        # pooled paired bootstrap over (sample, seed) pairs against the same base outputs
+        pa = a * len(recs)
+        pb = [rc[i] for rc in recs for i in ids]
+        mean, lo, hi = paired_bootstrap(pa, pb, iters=4000)
+        spread = f" ± {statistics.stdev(accs) * 100:.1f}" if len(accs) > 1 else ""
+        base_acc = sum(a) / len(a)
+        return [
+            name,
+            pct(base_acc),
+            f"{statistics.mean(accs) * 100:.1f}%{spread}",
+            f"{pts(mean)} pts ({pts(lo)} to {pts(hi)})",
+        ]
+
+    suite_ids: dict[str, list[str]] = {}
+    with gzip.open(base[-1] / "samples.jsonl.gz", "rt") as f:
+        for r in map(json.loads, f):
+            suite_ids.setdefault(r["suite"], []).append(r["id"])
+    primary_ids = suite_ids["fc_unseen"] + suite_ids["bfcl_ast"]
+    rows = [row("**primary** (fc_unseen + bfcl_ast)", primary_ids, "primary")]
+    rows += [row(f"`{k}`", suite_ids[k], k) for k in HELDOUT_SUITES]
+    return table(head, rows) + f"\n\n{len(tuned)} seeds; ± is the standard deviation across seeds."
+
+
+SECTIONS = {
+    "data": sec_data,
+    "parity": sec_parity,
+    "selection": sec_selection,
+    "headline": sec_headline,
+}
+
+
+def render(text: str) -> str:
+    for name, fn in SECTIONS.items():
+        pat = re.compile(rf"(<!-- gen:{name} -->\n)(.*?)(<!-- /gen:{name} -->)", re.DOTALL)
+        if not pat.search(text):
+            continue
+        body = fn()
+        text = pat.sub(lambda m, body=body: m.group(1) + body + "\n" + m.group(3), text)
+    return text
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    readme = ROOT / "README.md"
+    old = readme.read_text()
+    new = render(old)
+    if args.check:
+        if new != old:
+            print("README.md is stale; run python scripts/gen_readme.py", file=sys.stderr)
+            sys.exit(1)
+        return
+    readme.write_text(new)
+
+
+if __name__ == "__main__":
+    main()
