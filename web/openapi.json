@@ -1974,6 +1974,43 @@
         ]
       }
     },
+    "/api/runs/{run_id}/export": {
+      "get": {
+        "description": "Every result row with its completion, as NDJSON (streamed; ordered by sample id).",
+        "operationId": "export_results_api_runs__run_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Results",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
     "/api/runs/{run_id}/failures": {
       "get": {
         "description": "Failures grouped by (suite, root cause), with the functions / arguments they hit most.",
