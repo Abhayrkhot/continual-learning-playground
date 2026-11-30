@@ -181,3 +181,18 @@ def test_render_passes_tools_and_math_suffix() -> None:
     render(t, tok, {"enable_thinking": False})
     assert tok.seen["tools"][0]["function"]["name"] == "f"
     assert tok.seen["enable_thinking"] is False
+
+
+def test_truncate_after_and_last_checkpoint(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from clpg.training.grpo import last_checkpoint_step, truncate_after
+
+    log = tmp_path / "metrics.jsonl"
+    log.write_text("".join(json.dumps({"step": s}) + "\n" for s in [1, 2, 3, 3, 4]))
+    truncate_after(log, 3)
+    assert [json.loads(x)["step"] for x in log.read_text().splitlines()] == [1, 2, 3, 3]
+    for step, complete in ((25, True), (50, True), (75, False)):
+        d = tmp_path / "checkpoints" / f"checkpoint-{step}"
+        d.mkdir(parents=True)
+        if complete:
+            (d / "trainer_state.json").write_text("{}")
+    assert last_checkpoint_step(tmp_path) == 50  # 75 was not fully written

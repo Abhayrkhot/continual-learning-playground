@@ -80,7 +80,7 @@ class TrainConfig:
     mask_truncated_completions: bool = False
     reward: str = "binary"  # binary | partial
     # infra
-    save_steps: int = 50
+    save_steps: int = 25
     logging_steps: int = 1
     vllm_gpu_memory_utilization: float = 0.35
     rollout_log_fraction: float = 0.05  # share of rollouts whose completion text is kept
@@ -189,6 +189,24 @@ class TaskReward:
         return out
 
 
+def last_checkpoint_step(out_dir: Path) -> int:
+    ckpts = [
+        int(d.name.split("-")[1])
+        for d in (out_dir / "checkpoints").glob("checkpoint-*")
+        if (d / "trainer_state.json").exists()
+    ]
+    return max(ckpts, default=0)
+
+
+def truncate_after(path: Path, step: int) -> None:
+    if not path.exists():
+        return
+    keep = [
+        line for line in path.read_text().splitlines() if json.loads(line).get("step", 0) <= step
+    ]
+    path.write_text("".join(line + "\n" for line in keep))
+
+
 def train(cfg: TrainConfig, data_dir: Path, out_dir: Path) -> Path:
     import torch
     from datasets import Dataset
@@ -218,6 +236,12 @@ def train(cfg: TrainConfig, data_dir: Path, out_dir: Path) -> Path:
         )
     )
 
+    resume_step = last_checkpoint_step(out_dir)
+    if resume_step:
+        # A previous job died after this checkpoint: drop telemetry it logged past it, so the
+        # resumed run's logs have each step exactly once.
+        for name in ("metrics.jsonl", "rollouts.jsonl"):
+            truncate_after(out_dir / name, resume_step)
     reward = TaskReward(by_id, cfg, out_dir)
     metrics_f = open(out_dir / "metrics.jsonl", "a")  # noqa: SIM115
 
@@ -282,7 +306,7 @@ def train(cfg: TrainConfig, data_dir: Path, out_dir: Path) -> Path:
         logging_steps=cfg.logging_steps,
         save_strategy="steps",
         save_steps=cfg.save_steps,
-        save_only_model=True,
+        save_only_model=False,  # keep optimizer/scheduler state so a killed job can resume
         report_to="none",
         dataloader_num_workers=0,
     )
@@ -295,7 +319,7 @@ def train(cfg: TrainConfig, data_dir: Path, out_dir: Path) -> Path:
         peft_config=peft_config,
         callbacks=[Telemetry()],
     )
-    trainer.train()
+    trainer.train(resume_from_checkpoint=bool(resume_step))
     final = out_dir / "checkpoints" / "final"
     trainer.save_model(str(final))
     metrics_f.close()
