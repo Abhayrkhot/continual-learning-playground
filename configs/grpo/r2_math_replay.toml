@@ -4,6 +4,7 @@
 name = "r2-math-replay"
 model = "qwen3-0.6b"
 train_files = { "train/gsm8k_train.jsonl" = 0.8, "train/fc_train.jsonl" = 0.2 }
+passrate_file = "../passrate/qwen3-0.6b-n48000.jsonl"  # filters the fc_train share only
 n_prompts = 6400
 max_prompt_tokens = 3072
 learning_rate = 2e-5

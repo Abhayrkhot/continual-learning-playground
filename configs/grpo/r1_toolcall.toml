@@ -3,6 +3,9 @@
 name = "r1-toolcall"
 model = "qwen3-0.6b"
 train_files = { "train/fc_train.jsonl" = 1.0 }
+# Base-model pass rates (k=8, T=1) on 48,000 candidate prompts; only prompts with 1-7 of 8
+# correct are kept, since all-equal groups get zero advantage (relative to data_dir).
+passrate_file = "../passrate/qwen3-0.6b-n48000.jsonl"
 n_prompts = 12800
 max_prompt_tokens = 3072
 lora_r = 32
