@@ -29,10 +29,27 @@ import httpx
 HELDOUT = ["fc_unseen", "bfcl_ast", "bfcl_irrelevance", "gsm8k_test"]
 
 
-def wait_done(c: httpx.Client, run_id: str, timeout: float = 3600) -> dict[str, Any]:
+GAUGES: dict[str, float] = {}
+
+
+def vllm_gauge(vllm: str, name: str) -> float:
+    try:
+        return vllm_counter(vllm, name)
+    except httpx.HTTPError:
+        return 0.0
+
+
+def wait_done(
+    c: httpx.Client, run_id: str, timeout: float = 3600, vllm: str | None = None
+) -> dict[str, Any]:
+    """Poll until the run ends; with `vllm`, also track the server's peak running/waiting requests."""
     t0 = time.time()
+    GAUGES.clear()
     while time.time() - t0 < timeout:
         r = c.get(f"/api/runs/{run_id}").json()
+        if vllm:
+            for g in ("vllm:num_requests_running", "vllm:num_requests_waiting"):
+                GAUGES[g] = max(GAUGES.get(g, 0.0), vllm_gauge(vllm, g))
         if r["status"] in ("succeeded", "failed", "cancelled"):
             return r
         time.sleep(0.2)
@@ -80,7 +97,7 @@ def run_eval(
     pre0 = vllm_counter(vllm, "vllm:num_preemptions")
     t0 = time.time()
     run = c.post("/api/runs", json=body).raise_for_status().json()
-    done = wait_done(c, run["id"])
+    done = wait_done(c, run["id"], vllm=vllm)
     client_s = time.time() - t0
     s = done.get("summary") or {}
     svc = s.get("service") or {}
@@ -98,6 +115,8 @@ def run_eval(
         "latency_ms_p50": svc.get("latency_ms_p50"),
         "latency_ms_p95": svc.get("latency_ms_p95"),
         "vllm_preemptions": vllm_counter(vllm, "vllm:num_preemptions") - pre0,
+        "vllm_peak_running": GAUGES.get("vllm:num_requests_running"),
+        "vllm_peak_waiting": GAUGES.get("vllm:num_requests_waiting"),
         "accuracy": s.get("overall", {}).get("accuracy"),
         "primary": s.get("primary", {}).get("accuracy"),
     }
