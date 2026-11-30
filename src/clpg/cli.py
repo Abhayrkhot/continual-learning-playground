@@ -203,5 +203,35 @@ def service_load(
         typer.echo(f"{f}: {r.json()['by_suite']}")
 
 
+@svc_app.command("import-training")
+def service_import_training(
+    run_dir: Annotated[Path, typer.Argument(help="Exported training dir (metrics.jsonl, ...)")],
+    url: str = "http://localhost:8000",
+    name: str | None = None,
+) -> None:
+    """Upload a training run's telemetry; the checkpoint sweep becomes the val/* curves."""
+    import httpx
+
+    lines = (run_dir / "metrics.jsonl").read_text().splitlines()
+    sel = run_dir / "selection.json"
+    if sel.exists():
+        for c in json.loads(sel.read_text())["curve"]:
+            vals = {f"val/{k}": v for k, v in c.items() if k not in ("step", "adapter")}
+            lines.append(json.dumps({"step": c["step"], **vals}))
+    cfg = json.loads((run_dir / "config.json").read_text())
+    files: dict[str, tuple[str, bytes]] = {"metrics": ("metrics.jsonl", "\n".join(lines).encode())}
+    roll = run_dir / "rollouts.jsonl.gz"
+    if roll.exists():
+        files["rollouts"] = ("rollouts.jsonl.gz", roll.read_bytes())
+    data = {
+        "name": name or run_dir.name,
+        "model_label": cfg.get("model"),
+        "config": json.dumps(cfg),
+    }
+    r = httpx.post(f"{url}/api/training/import", data=data, files=files, timeout=600)
+    r.raise_for_status()
+    typer.echo(json.dumps(r.json()))
+
+
 if __name__ == "__main__":
     app()
