@@ -28,6 +28,31 @@ micro-averaged over APIGen calls to tools never seen in training and BFCL v3 AST
 _GRPO runs pending._
 <!-- /gen:headline -->
 
+### Training runs (round 1)
+
+Checkpoints every 25 steps, selected on `fc_val`; held-out suites are evaluated once, for the
+selected checkpoint only.
+
+<!-- gen:training -->
+_Not measured yet._
+<!-- /gen:training -->
+
+### Evaluation service on a real model
+
+One H200, vLLM OpenAI server, one worker, the same 1,000-sample mixed subset (tool calls and
+GSM8K) at each concurrency limit; wall time from the worker's start to its last stored result.
+
+<!-- gen:service -->
+_Not measured yet._
+<!-- /gen:service -->
+
+Greedy decoding is not bit-reproducible across batch shapes on GPUs, which bounds how closely
+any two evaluation paths can agree:
+
+<!-- gen:determinism -->
+_Not measured yet._
+<!-- /gen:determinism -->
+
 ### Model selection (validation only)
 
 <!-- gen:selection -->

@@ -186,11 +186,74 @@ def sec_headline() -> str:
     return table(head, rows) + f"\n\n{len(tuned)} seeds; ± is the standard deviation across seeds."
 
 
+def _bench() -> dict[str, Any] | None:
+    files = sorted((RES / "service_bench").glob("base-*.json")) if (RES / "service_bench").exists() else []
+    return load(files[-1]) if files else None
+
+
+def sec_service() -> str:
+    b = _bench()
+    if not b:
+        return PENDING
+    rows = []
+    seq = next((s for s in b["sweep"] if s["concurrency"] == 1), None)
+    for s in b["sweep"]:
+        speed = f"{seq['wall_seconds'] / s['wall_seconds']:.1f}x" if seq else "-"
+        rows.append([str(s["concurrency"]), f"{s['wall_seconds']:.1f} s", f"{s['responses_per_second']:.0f}",
+                     speed, f"{s['latency_ms_p95'] / 1000:.2f} s", f"{s.get('vllm_preemptions', 0):.0f}"])
+    f, r = b["full"], b.get("replay")
+    text = table(["In flight", "1,000 responses", "Responses/s", "vs sequential", "p95 latency",
+                  "vLLM preemptions"], rows)
+    text += (f"\n\nFull held-out pool: {f['n']:,} responses in {f['wall_seconds']:.1f} s at concurrency "
+             f"{f['concurrency']} ({f['responses_per_second']:.0f}/s), {f['errors']} backend errors.")
+    if r:
+        text += (f" Scoring only (uploaded traces, no model): {r['n']:,} in {r['score_wall_seconds']:.1f} s "
+                 f"({r['responses_per_second']:,.0f}/s); the service and the offline evaluator score the "
+                 f"same outputs identically ({pct(r['scoring_agreement'])} agreement).")
+    return text
+
+
+def sec_determinism() -> str:
+    b = _bench()
+    if not b or "offline_repeat" not in b.get("determinism", {}):
+        return PENDING
+    d = b["determinism"]
+    rep, off = d["offline_repeat"], d["offline~full"]
+    c1 = next((v for k, v in d["pairs"].items() if k.startswith("c1~")), None)
+    rows = [["Offline engine, run twice (same batch)", pct(rep["outcome_agreement"]), pct(rep["identical_completions"])],
+            ["Offline engine vs service (different batching)", pct(off["outcome_agreement"]), pct(off["identical_completions"])]]
+    if c1:
+        rows.append(["Service at two concurrency levels", pct(c1["outcome_agreement"]), pct(c1["identical_completions"])])
+    return table(["Same model, same prompts, greedy", "Same outcome", "Identical text"], rows) + (
+        f"\n\nPrompts were token-identical between the two paths for {pct(d['prompt_tokens_identical'])} "
+        "of samples, so remaining differences come from batch-dependent numerics in greedy decoding."
+    )
+
+
+def sec_training() -> str:
+    tdir = RES / "train"
+    runs_ = sorted(p for p in tdir.glob("r1-toolcall-s*") if (p / "selection.json").exists()) if tdir.exists() else []
+    if not runs_:
+        return PENDING
+    rows = []
+    for r in runs_:
+        sel = load(r / "selection.json")
+        cfg = load(r / "config.json")
+        steps = [json.loads(x)["step"] for x in (r / "metrics.jsonl").read_text().splitlines()]
+        best = sel["best"]
+        rows.append([r.name, str(max(steps)), str(best["step"]), pct(best.get("fc_val")), pct(best.get("gsm8k_val")),
+                     str(cfg.get("slurm_job", "-"))])
+    return table(["Run", "Steps", "Selected step", "fc_val", "gsm8k_val", "Job"], rows)
+
+
 SECTIONS = {
     "data": sec_data,
     "parity": sec_parity,
     "selection": sec_selection,
     "headline": sec_headline,
+    "service": sec_service,
+    "determinism": sec_determinism,
+    "training": sec_training,
 }
 
 
