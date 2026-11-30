@@ -225,20 +225,51 @@ def service_load(
         typer.echo(f"{f}: {r.json()['by_suite']}")
 
 
+@svc_app.command("import-run")
+def service_import_run(
+    run_dirs: Annotated[list[Path], typer.Argument(help="Offline run dirs (samples.jsonl.gz)")],
+    url: str = "http://localhost:8000",
+) -> None:
+    """Upload offline runs as traces; the service re-scores them (scoring only, no model)."""
+    import httpx
+
+    for d in run_dirs:
+        run = json.loads((d / "summary.json").read_text()).get("run", {})
+        label = run.get("hf_id") or run.get("model")
+        if run.get("adapter"):
+            label = f"{label} + {Path(run['adapter']).parent.parent.name}"
+        r = httpx.post(
+            f"{url}/api/traces",
+            data={"name": d.name, "model_label": label},
+            files={"file": ("samples.jsonl.gz", (d / "samples.jsonl.gz").read_bytes())},
+            timeout=600,
+        )
+        r.raise_for_status()
+        rep = r.json()
+        typer.echo(
+            f"{d.name}: run {rep['run_id']}, {rep['accepted']} accepted, {rep['rejected']} rejected"
+        )
+
+
 @svc_app.command("import-training")
 def service_import_training(
     run_dir: Annotated[Path, typer.Argument(help="Exported training dir (metrics.jsonl, ...)")],
     url: str = "http://localhost:8000",
     name: str | None = None,
+    selection: Annotated[str, typer.Option(help="Sweep file in run_dir")] = "selection.json",
 ) -> None:
     """Upload a training run's telemetry; the checkpoint sweep becomes the val/* curves."""
     import httpx
 
     lines = (run_dir / "metrics.jsonl").read_text().splitlines()
-    sel = run_dir / "selection.json"
+    sel = run_dir / selection
     if sel.exists():
         for c in json.loads(sel.read_text())["curve"]:
-            vals = {f"val/{k}": v for k, v in c.items() if k not in ("step", "adapter")}
+            vals = {
+                f"val/{k}": v
+                for k, v in c.items()
+                if k not in ("step", "adapter") and isinstance(v, (int, float))
+            }
             lines.append(json.dumps({"step": c["step"], **vals}))
     cfg = json.loads((run_dir / "config.json").read_text())
     files: dict[str, tuple[str, bytes]] = {"metrics": ("metrics.jsonl", "\n".join(lines).encode())}

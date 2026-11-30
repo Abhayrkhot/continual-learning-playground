@@ -9,7 +9,8 @@ import { pct } from "../lib/format";
 /** Panels in display order: [title, metric keys (first match wins per series), y-axis as percent]. */
 const PANELS: [string, string[][], boolean][] = [
   ["Mean reward", [["reward"], ["rewards/task_binary/mean", "rewards/task_partial/mean"]], false],
-  ["Validation accuracy (fc_val)", [["val/fc_val"]], true],
+  // fc_val picks the checkpoint; irr_val (abstention) and gsm8k_val must not regress
+  ["Validation accuracy", [["val/fc_val"], ["val/irr_val"], ["val/gsm8k_val"]], true],
   ["Prompts with all-equal rewards (no gradient)", [["frac_reward_zero_std"]], true],
   ["Reward std within groups", [["reward_std"]], false],
   [
