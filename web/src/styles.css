@@ -244,6 +244,17 @@ table.simple tr.clickable:hover td {
   transition: width 0.3s;
 }
 
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}
+
 button,
 .button {
   font: inherit;
@@ -269,17 +280,6 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-input,
-select,
-textarea {
-  font: inherit;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
 }
 
 .form {

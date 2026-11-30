@@ -86,3 +86,12 @@ test("trace upload reports per-line errors and scores the rest", async ({ page }
   await report.getByRole("link", { name: "open the scoring run" }).click();
   await expect(page.getByText("succeeded")).toBeVisible({ timeout: 15_000 });
 });
+
+test("lineage view shows per-suite changes and the promotion gate", async ({ page }) => {
+  const { base, tuned } = await runIds(page);
+  await page.goto(`/lineage?runs=${base},${tuned}`);
+  const matrix = page.getByTestId("lineage-matrix");
+  await expect(matrix).toContainText("fc_unseen");
+  await expect(matrix).toContainText("Promotion gate");
+  await expect(matrix.getByText("pass")).toBeVisible();
+});

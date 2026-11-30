@@ -9,6 +9,9 @@ const RunPage = lazy(() => import("./pages/RunPage").then((m) => ({ default: m.R
 const ComparePage = lazy(() =>
   import("./pages/ComparePage").then((m) => ({ default: m.ComparePage })),
 );
+const LineagePage = lazy(() =>
+  import("./pages/LineagePage").then((m) => ({ default: m.LineagePage })),
+);
 const TrainingPage = lazy(() =>
   import("./pages/TrainingPage").then((m) => ({ default: m.TrainingPage })),
 );
@@ -22,6 +25,7 @@ export function App() {
           Runs
         </NavLink>
         <NavLink to="/compare">Compare</NavLink>
+        <NavLink to="/lineage">Lineage</NavLink>
         <NavLink to="/training">Training</NavLink>
         <NavLink to="/upload">Upload traces</NavLink>
       </nav>
@@ -31,6 +35,7 @@ export function App() {
             <Route path="/" element={<RunsPage />} />
             <Route path="/runs/:runId" element={<RunPage />} />
             <Route path="/compare" element={<ComparePage />} />
+            <Route path="/lineage" element={<LineagePage />} />
             <Route path="/training" element={<TrainingPage />} />
             <Route path="/training/:runId" element={<TrainingPage />} />
             <Route path="/upload" element={<UploadPage />} />
